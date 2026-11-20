@@ -116,8 +116,8 @@ if command -v ufw &>/dev/null && ufw status | grep -q "Status: active"; then
     ufw allow 22/tcp   2>/dev/null || true
     ufw allow 80/tcp   2>/dev/null || true
     ufw allow 443/tcp  2>/dev/null || true
-    ufw allow 3000/tcp 2>/dev/null || true
-    echo "✅ Ports 22, 80, 443, 3000 ouverts"
+    ufw allow 3001/tcp 2>/dev/null || true
+    echo "✅ Ports 22, 80, 443, 3001 ouverts"
 else
     echo "  (firewall inactif - OK)"
 fi
@@ -130,7 +130,7 @@ echo "─── Vérification finale ─────────────"
 sleep 3  # Laisser le temps au backend de démarrer
 
 echo "  Test backend direct :"
-curl -s http://localhost:3000/health && echo "" || echo "❌ Backend ne répond pas encore"
+curl -s http://localhost:3001/health && echo "" || echo "❌ Backend ne répond pas encore"
 
 echo "  Test via Nginx :"
 curl -s http://localhost/api/health && echo "" || echo "❌ Nginx ne proxie pas"

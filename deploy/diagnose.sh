@@ -18,8 +18,8 @@ echo "─── 2. Logs backend (30 dernières lignes) ───"
 pm2 logs fleet-backend --lines 30 --nostream 2>/dev/null || echo "❌ Pas de process fleet-backend"
 
 echo ""
-echo "─── 3. Port 3000 ────────────────────"
-ss -tlnp | grep 3000 || echo "❌ Rien n'écoute sur le port 3000"
+echo "─── 3. Port 3001 ────────────────────"
+ss -tlnp | grep 3001 || echo "❌ Rien n'écoute sur le port 3001"
 
 echo ""
 echo "─── 4. Nginx Status ─────────────────"
@@ -27,7 +27,7 @@ systemctl status nginx --no-pager 2>/dev/null | head -20
 
 echo ""
 echo "─── 5. Test backend direct ──────────"
-curl -s http://localhost:3000/health 2>/dev/null || echo "❌ Backend ne répond pas sur localhost:3000"
+curl -s http://localhost:3001/health 2>/dev/null || echo "❌ Backend ne répond pas sur localhost:3001"
 
 echo ""
 echo "─── 6. Test via Nginx ───────────────"

@@ -36,6 +36,8 @@ app.set("trust proxy", 1);
 const allowedOrigins = [
   'https://193.168.173.181',
   'http://193.168.173.181',
+  'https://fleet.yefa-technologie.org',
+  'http://fleet.yefa-technologie.org',
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:5175',
@@ -194,7 +196,7 @@ app.use((err, req, res, next) => {
 });
 
 // Démarrer le serveur
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3001;
 const HOST = process.env.HOST || '0.0.0.0';
 app.listen(PORT, HOST, () => {
   console.log(`🚀 Fleet API en cours d'exécution sur http://${HOST}:${PORT}`);
