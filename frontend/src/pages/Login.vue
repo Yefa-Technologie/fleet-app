@@ -189,7 +189,8 @@ onMounted(() => {
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 
 .login-page {
-  min-height: 100vh;
+  box-sizing: border-box;
+  min-height: calc(100dvh - var(--app-header-height, 54px));
   padding: 16px;
   display: flex;
   align-items: center;
@@ -200,8 +201,8 @@ onMounted(() => {
 
 .login-shell {
   width: 100%;
-  max-width: 1220px;
-  min-height: min(700px, 92vh);
+  max-width: 1040px;
+  min-height: min(550px, 88vh);
   border-radius: 18px;
   background: #ffffff;
   border: 1px solid #cbd5e1;
@@ -212,7 +213,7 @@ onMounted(() => {
 }
 
 .promo-pane {
-  padding: 24px 30px;
+  padding: 18px 22px;
   background: #dde3f7;
   color: #1e3a8a;
   display: flex;
@@ -256,14 +257,14 @@ onMounted(() => {
 
 .promo-pane h1 {
   margin: 0;
-  font-size: clamp(30px, 3vw, 40px);
+  font-size: clamp(22px, 2.4vw, 32px);
   font-weight: 800;
   letter-spacing: -0.5px;
 }
 
 .promo-pane h2 {
   margin: -2px 0 4px;
-  font-size: clamp(20px, 2vw, 26px);
+  font-size: clamp(16px, 1.75vw, 21px);
   color: #4f46e5;
 }
 
@@ -322,7 +323,7 @@ onMounted(() => {
 }
 
 .auth-pane {
-  padding: 36px 34px;
+  padding: 24px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -330,20 +331,20 @@ onMounted(() => {
 }
 
 .auth-header {
-  margin-bottom: 28px;
+  margin-bottom: 16px;
 }
 
 .auth-header h3 {
   margin: 0;
   color: #0f172a;
-  font-size: clamp(30px, 2.2vw, 40px);
+  font-size: clamp(23px, 2vw, 30px);
   font-weight: 800;
 }
 
 .auth-header p {
   margin: 6px 0 0;
   color: #475569;
-  font-size: clamp(16px, 1.4vw, 22px);
+  font-size: 15px;
 }
 
 .auth-form {
@@ -354,7 +355,7 @@ onMounted(() => {
 
 .auth-form label {
   margin-top: 10px;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
   color: #1f2937;
 }
@@ -373,12 +374,13 @@ onMounted(() => {
 }
 
 .input-wrap input {
+  box-sizing: border-box;
   width: 100%;
-  height: 50px;
+  height: 44px;
   border: 1px solid #cbd5e1;
   border-radius: 14px;
   padding: 0 110px 0 34px;
-  font-size: 17px;
+  font-size: 16px;
   color: #0f172a;
   background: #ffffff;
   transition: border-color 0.2s, box-shadow 0.2s;
@@ -435,11 +437,11 @@ onMounted(() => {
 }
 
 .submit-btn {
-  margin-top: 18px;
-  height: 52px;
+  margin-top: 12px;
+  height: 44px;
   border: none;
   border-radius: 14px;
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 800;
   color: #ffffff;
   background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
@@ -492,55 +494,45 @@ onMounted(() => {
   transform: translateY(-8px);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 720px) {
   .login-shell {
     grid-template-columns: 1fr;
     min-height: 0;
   }
 
   .promo-pane {
-    padding: 24px 20px;
+    padding: 12px 16px;
+    gap: 8px;
   }
 
   .promo-main {
-    margin-top: 6px;
+    gap: 5px;
+  }
+
+  .promo-logo {
+    width: 56px;
+    height: 38px;
+    font-size: 20px;
+  }
+
+  .promo-dots {
+    display: none;
   }
 
   .promo-pane h1 {
-    font-size: 34px;
+    font-size: 23px;
   }
 
   .promo-pane h2 {
-    font-size: 22px;
+    font-size: 16px;
   }
 
   .promo-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .promo-card p {
-    font-size: 15px;
+    display: none;
   }
 
   .auth-pane {
-    padding: 24px 20px;
-  }
-
-  .auth-header h3 {
-    font-size: 36px;
-  }
-
-  .auth-header p {
-    font-size: 20px;
-  }
-
-  .auth-form label {
-    font-size: 18px;
-  }
-
-  .submit-btn {
-    font-size: 20px;
-    height: 50px;
+    padding: 16px;
   }
 }
 </style>

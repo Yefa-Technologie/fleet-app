@@ -940,7 +940,7 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.container { padding: 20px; font-family: 'Segoe UI', sans-serif; max-width: 1250px; margin: 0 auto; position: relative; }
+.container { padding: 12px; font-family: 'Segoe UI', sans-serif; max-width: 1250px; margin: 0 auto; position: relative; }
 .main-title { font-size: 1.4rem; margin-bottom: 25px; color: #1e293b; font-weight: 700; }
 
 /* Carte de recherche */
@@ -1143,8 +1143,8 @@ onMounted(() => {
 .card { background: white; border-radius: 10px; border: 1px solid #e2e8f0; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
 .card-green { border-top: 5px solid #10b981; }
 .card-orange { border-top: 5px solid #f59e0b; background: #fffcf5; }
-.card-header { padding: 15px 20px; font-weight: bold; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
-.card-body { padding: 20px; }
+.card-header { padding: 10px 14px; font-weight: bold; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+.card-body { padding: 14px; }
 
 /* Flexbox Layout avec espacement (GAP) */
 .compact-form { display: flex; flex-direction: column; }
@@ -1437,7 +1437,7 @@ onMounted(() => {
 
 /* Responsive */
 @media (min-width: 768px) {
-  .container { padding: 30px; }
+  .container { padding: 16px; }
   .row-spaced { display: flex; gap: 25px; align-items: flex-end; flex-wrap: wrap; }
   .btn-green, .btn-orange { width: auto; padding: 12px 25px; }
   .total-inline { padding: 0 20px; }

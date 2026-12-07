@@ -1705,7 +1705,7 @@ watch(selectedVehicle, (newVal) => {
 }
 
 .dashboard-container {
-  padding: 20px;
+  padding: 14px;
   background: #f8fafc;
   min-height: 100vh;
   font-family: system-ui, -apple-system, sans-serif;
@@ -1715,13 +1715,13 @@ watch(selectedVehicle, (newVal) => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30px;
+  margin-bottom: 16px;
   flex-wrap: wrap;
   gap: 15px;
 }
 
 .title {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   color: #1e293b;
   margin: 0;
@@ -1841,16 +1841,16 @@ watch(selectedVehicle, (newVal) => {
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 30px;
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
 .kpi-card {
-  padding: 20px;
+  padding: 12px;
   border-radius: 12px;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
   border: 1px solid rgba(255, 255, 255, 0.7);
   box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   transition: transform 0.2s ease;
@@ -1888,13 +1888,13 @@ watch(selectedVehicle, (newVal) => {
 
 .kpi-icon {
   background: white;
-  width: 48px;
-  height: 48px;
+  width: 36px;
+  height: 36px;
   border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 18px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
 }
 
@@ -1911,7 +1911,7 @@ watch(selectedVehicle, (newVal) => {
 }
 
 .value {
-  font-size: 28px;
+  font-size: 23px;
   font-weight: 800;
   margin: 4px 0;
 }
@@ -1925,8 +1925,8 @@ watch(selectedVehicle, (newVal) => {
 .charts-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 24px;
-  margin-bottom: 30px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 @media (min-width: 1024px) {
@@ -1938,7 +1938,7 @@ watch(selectedVehicle, (newVal) => {
 .card {
   background: white;
   border-radius: 12px;
-  padding: 20px;
+  padding: 14px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   transition: box-shadow 0.3s ease;
 }
@@ -2863,13 +2863,13 @@ button:focus-visible,
 /* Responsive */
 @media (max-width: 768px) {
   .dashboard-container {
-    padding: 15px;
+    padding: 10px;
   }
   
   .dashboard-header {
     flex-direction: column;
     align-items: flex-start;
-    gap: 20px;
+    gap: 12px;
   }
   
   .header-actions {

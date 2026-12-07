@@ -565,9 +565,8 @@ onMounted(async () => {
 .settings {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 32px;
+  padding: clamp(12px, 2vw, 20px);
   background: #f9fafb;
-  min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -576,11 +575,12 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 32px;
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
 .settings-header h1 {
-  font-size: 28px;
+  font-size: 23px;
   font-weight: 600;
   color: #111827;
   margin: 0 0 4px;
@@ -600,8 +600,8 @@ onMounted(async () => {
 /* Grille */
 .settings-grid {
   display: grid;
-  grid-template-columns: 360px 1fr;
-  gap: 24px;
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+  gap: 16px;
 }
 
 /* Cartes */
@@ -1120,13 +1120,13 @@ onMounted(async () => {
 
 @media (max-width: 768px) {
   .settings {
-    padding: 20px;
+    padding: 12px;
   }
 
   .settings-header {
     flex-direction: column;
     align-items: flex-start;
-    gap: 16px;
+    gap: 10px;
   }
 
   .settings-actions {

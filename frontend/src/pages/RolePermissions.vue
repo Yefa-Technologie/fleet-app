@@ -135,7 +135,7 @@ async function save() {
 .permissions-page {
   max-width: 1440px;
   margin: auto;
-  padding: clamp(16px, 3vw, 40px);
+  padding: clamp(10px, 2vw, 24px);
   color: #172434;
 }
 
@@ -169,7 +169,7 @@ async function save() {
 }
 
 .matrix { width: 100%; min-width: 960px; border-collapse: separate; border-spacing: 0; }
-.matrix th, .matrix td { padding: 12px 10px; border-bottom: 1px solid #e4edf4; }
+.matrix th, .matrix td { padding: 8px; border-bottom: 1px solid #e4edf4; }
 .matrix th:first-child { width: 27%; text-align: left; padding-inline: 18px; }
 .matrix td { text-align: center; }
 .matrix thead { background: #f5f8fc; }

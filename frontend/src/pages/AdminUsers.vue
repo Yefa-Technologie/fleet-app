@@ -573,10 +573,10 @@ onActivated(() => { initializePageState(); loadConnectedUsers(); });
 
 <style scoped>
 .users-page {
-  padding: 24px;
+  padding: clamp(10px, 1.5vw, 16px);
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 14px;
   max-width: 1400px;
   margin: 0 auto;
 }

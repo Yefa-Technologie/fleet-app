@@ -1,7 +1,7 @@
 <template>
   <SessionTimeoutModal :show="warning" @stay="stayConnected" @logout="sessionLogout" />
 
-  <div class="layout" :class="{ 'sidebar-open': isMenuOpen, 'sidebar-collapsed': auth.token && !isMenuOpen }">
+  <div class="layout" :class="{ 'sidebar-open': isMenuOpen, 'sidebar-collapsed': !isMenuOpen, 'public-layout': !auth.token }">
     <!-- Overlay : voile sombre pour fermer le menu sur mobile -->
     <div v-if="isMenuOpen" class="sidebar-overlay" @click="closeMenu"></div>
 
@@ -717,6 +717,11 @@ onMounted(async () => {
 
 </script>
 
+<style>
+:root { font-size: 93.75%; }
+body { margin: 0; }
+</style>
+
 <style scoped>
 /* Variables pour les couleurs */
 .layout {
@@ -739,6 +744,8 @@ onMounted(async () => {
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
+  --app-header-height: 3.6rem;
+  --app-sidebar-width: 15rem;
   --transition: all 0.2s ease;
   font-family: "Outfit", "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
 }
@@ -772,7 +779,9 @@ onMounted(async () => {
 .topbar {
   background: linear-gradient(90deg, #ffffff 0%, #eef4ff 100%);
   border-bottom: 1px solid #bfdbfe;
-  padding: 0.75rem 1.5rem;
+  box-sizing: border-box;
+  min-height: var(--app-header-height);
+  padding: 0 1rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -830,8 +839,8 @@ onMounted(async () => {
 
 
 .logo {
-  width: 56px;
-  height: 56px;
+  width: 36px;
+  height: 36px;
   background: #ffffff;
   border: 1px solid #c7d2fe;
   border-radius: var(--radius-lg);
@@ -841,8 +850,8 @@ onMounted(async () => {
   box-shadow: var(--shadow-md);
 }
 .brand-icon-image {
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   display: block;
   object-fit: contain;
   filter: none !important;
@@ -856,7 +865,8 @@ onMounted(async () => {
 }
 
 .brand-title {
-  font-size: 1.25rem;
+  font-size: 1.1rem;
+  margin: 0;
   font-weight: 700;
   color: var(--text-primary);
   line-height: 1;
@@ -1008,18 +1018,19 @@ onMounted(async () => {
 .body {
   display: flex;
   flex: 1;
-  min-height: calc(100vh - 64px);
+  min-height: calc(100vh - var(--app-header-height));
 }
 
 /* Sidebar */
 .sidebar {
-  width: 260px;
+  box-sizing: border-box;
+  width: var(--app-sidebar-width);
   background: var(--sidebar-bg);
   border-right: 1px solid var(--sidebar-border);
   display: flex;
   flex-direction: column;
   position: fixed;
-  top: 64px;
+  top: var(--app-header-height);
   bottom: 0;
   left: 0;
   z-index: 99;
@@ -1043,7 +1054,7 @@ onMounted(async () => {
 }
 
 .sidebar-header {
-  padding: 1.25rem 1.5rem 0.75rem;
+  padding: 0.7rem 0.8rem 0.55rem;
   border-bottom: 1px solid var(--sidebar-border);
 }
 
@@ -1103,15 +1114,15 @@ onMounted(async () => {
 /* Navigation */
 .nav-menu {
   flex: 1;
-  padding: 1rem 0.5rem;
+  padding: 0.65rem 0.4rem;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .nav-section {
-  margin-bottom: 1rem;
+  margin-bottom: 0.45rem;
 }
 
 .nav-section-title {
@@ -1134,7 +1145,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  padding: 0.55rem 0.75rem;
   border-radius: var(--radius-md);
   color: #e2e8f0;
   text-decoration: none;
@@ -1226,13 +1237,19 @@ onMounted(async () => {
 /* Contenu principal */
 .content {
   flex: 1;
-  margin-left: 260px;
-  min-height: calc(100vh - 64px);
-  padding: 1.5rem;
+  min-width: 0;
+  margin-left: var(--app-sidebar-width);
+  min-height: calc(100vh - var(--app-header-height));
+  padding: 1rem;
 }
 
 .layout.sidebar-collapsed .content {
   margin-left: 0;
+}
+
+.layout.public-layout .content {
+  margin-left: 0;
+  padding: 0;
 }
 
 @media (max-width: 1023px) {
@@ -1279,7 +1296,7 @@ onMounted(async () => {
 /* Responsive */
 @media (max-width: 768px) {
   .topbar {
-    padding: 0.75rem 1rem;
+    padding: 0 0.7rem;
   }
 
   .topbar-company-right {
@@ -1291,7 +1308,12 @@ onMounted(async () => {
   }
   
   .content {
-    padding: 1rem;
+    padding: 0.65rem;
+  }
+
+  .nav-item {
+    min-height: 44px;
+    box-sizing: border-box;
   }
   
   .user-details {

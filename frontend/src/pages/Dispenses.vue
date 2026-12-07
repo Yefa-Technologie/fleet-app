@@ -989,7 +989,7 @@ onMounted(load);
 
 <style scoped>
 /* Styles de base */
-.container { padding: 15px; background: #f8fafc; min-height: 100vh; font-family: 'Inter', sans-serif; position: relative; }
+.container { padding: 12px; background: #f8fafc; min-height: 100vh; font-family: 'Inter', sans-serif; position: relative; }
 .main-title { font-size: 20px; font-weight: 800; color: #1e293b; margin-bottom: 20px; }
 
 /* Cartes et formulaires */
@@ -997,8 +997,8 @@ onMounted(load);
 .card-blue { border-top: 5px solid #3b82f6; }
 .card-orange { border-top: 5px solid #f59e0b; }
 .card-green { border-top: 5px solid #10b981; }
-.card-header { padding: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; background: #fcfcfc; }
-.card-body { padding: 20px; }
+.card-header { padding: 10px 14px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; background: #fcfcfc; }
+.card-body { padding: 14px; }
 
 .row { display: flex; flex-direction: column; gap: 15px; }
 .mt-30 { margin-top: 25px; }
@@ -1512,7 +1512,7 @@ onMounted(load);
 
 /* Responsive */
 @media (min-width: 768px) {
-  .container { padding: 30px; }
+  .container { padding: 16px; }
   .row { flex-direction: row; align-items: flex-end; }
   .row-spaced { display: flex; gap: 25px; align-items: flex-end; flex-wrap: wrap; }
   .flex-2 { flex: 2; min-width: 200px; }
