@@ -333,6 +333,21 @@
               </div>
               <span class="nav-label">Utilisateurs</span>
             </RouterLink>
+            <RouterLink
+              v-if="canManageCompanySettings"
+              :to="{ name: 'RolePermissions' }"
+              class="nav-item"
+              @click="closeMenu"
+              :class="{ active: $route.name === 'RolePermissions' }"
+            >
+              <div class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/>
+                  <path d="m9 12 2 2 4-4"/>
+                </svg>
+              </div>
+              <span class="nav-label">Rôles et permissions</span>
+            </RouterLink>
             <RouterLink 
               v-if="canViewReports" 
               to="/reports" 
@@ -376,7 +391,7 @@
               to="/settings"
               class="nav-item"
               @click="closeMenu"
-              :class="{ 'active': $route.path.includes('/settings') }"
+              :class="{ active: $route.name === 'Settings' }"
             >
               <div class="nav-icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

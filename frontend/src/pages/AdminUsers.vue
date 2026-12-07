@@ -12,10 +12,15 @@
           <p>{{ users.length }} utilisateur{{ users.length !== 1 ? 's' : '' }} enregistré{{ users.length !== 1 ? 's' : '' }}</p>
         </div>
       </div>
-      <button class="btn-refresh" :disabled="loading" @click="loadAll">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-        {{ loading ? "Chargement…" : "Actualiser" }}
-      </button>
+      <div class="page-header-actions">
+        <RouterLink v-if="authStore.user?.role === 'SUPER_ADMIN'" class="btn-refresh roles-link" :to="{ name: 'RolePermissions' }">
+          Rôles et permissions
+        </RouterLink>
+        <button type="button" class="btn-refresh" :disabled="loading" @click="loadAll">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          {{ loading ? "Chargement…" : "Actualiser" }}
+        </button>
+      </div>
     </div>
 
     <!-- ── Stats bar ── -->
@@ -571,7 +576,16 @@ onActivated(() => { initializePageState(); loadConnectedUsers(); });
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 16px;
+}
+.page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.roles-link {
+  text-decoration: none;
 }
 .page-header-left {
   display: flex;
