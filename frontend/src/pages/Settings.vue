@@ -245,6 +245,8 @@
       </div>
     </div>
 
+    <FuelPriceSettings />
+
     <section v-if="canResetDatabase" class="form-card database-reset">
       <h2>Vider la base de données</h2>
       <p>
@@ -314,6 +316,7 @@ import { useCompanyStore } from "../stores/company";
 import { useAuthStore } from "../stores/auth";
 import { useRouter } from "vue-router";
 import api from "../services/api";
+import FuelPriceSettings from "../components/FuelPriceSettings.vue";
 
 const company = useCompanyStore();
 const auth = useAuthStore();

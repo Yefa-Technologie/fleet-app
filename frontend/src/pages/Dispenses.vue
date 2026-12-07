@@ -104,11 +104,12 @@
               </div>
               <div class="field">
                 <label>Prix Unit. (L)</label>
-                <input type="number" v-model.number="form.unitPrice" class="custom-input" />
+                <input type="number" min="0" step="any" v-model.number="form.unitPrice" class="custom-input"
+                  :placeholder="referencePrice == null ? 'Facultatif' : String(referencePrice)" />
               </div>
               <div class="total-inline">
                 <span class="total-label">Montant Total :</span>
-                <span class="total-val">{{ (form.liters * (form.unitPrice || 0)).toLocaleString() }}</span> <small>FCFA</small>
+                <span class="total-val">{{ (form.liters * (effectiveUnitPrice ?? 0)).toLocaleString() }}</span> <small>FCFA</small>
               </div>
               <button 
                 :class="isEditing ? 'btn-orange' : 'btn-primary'" 
@@ -407,6 +408,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
+import { useFuelUnitPrice } from "../composables/useFuelUnitPrice";
 import api from "../services/api";
 
 const stations = ref([]);
@@ -450,7 +452,7 @@ const initialForm = {
   driverId: "", 
   tankId: "", 
   liters: 0, 
-  unitPrice: 0, 
+  unitPrice: "",
   odometerKm: 0,
   isPrivateVehicle: false,
   privatePlate: "",
@@ -472,6 +474,7 @@ const isDriverAssigned = computed(() => !!(selectedVehicle.value?.driverId));
 const selectedFuelType = computed(() =>
   form.value.isPrivateVehicle ? form.value.privateFuelType || "" : selectedVehicle.value?.fuelType || ""
 );
+const { referencePrice, effectiveUnitPrice } = useFuelUnitPrice(form, selectedFuelType, isEditing);
 
 const filteredStations = computed(() => {
   if (!selectedFuelType.value) return [];
@@ -819,7 +822,7 @@ async function processSubmit() {
       tankId: String(form.value.tankId),
       stationId: tank?.stationId ? String(tank.stationId) : null,
       liters: Number(form.value.liters),
-      unitPrice: form.value.unitPrice ? Number(form.value.unitPrice) : null,
+      unitPrice: effectiveUnitPrice.value,
       odometerKm: form.value.odometerKm === "" || form.value.odometerKm === null || form.value.odometerKm === undefined
         ? null
         : Number(form.value.odometerKm)
@@ -835,11 +838,11 @@ async function processSubmit() {
     }
     
     let response;
-    const montantTotal = (form.value.liters * (form.value.unitPrice || 0)).toLocaleString();
     
     if (isEditing.value && editingId.value) {
       // Mode édition
       response = await api.put(`/fuel/dispenses/${editingId.value}`, payload);
+      const montantTotal = (payload.liters * (payload.unitPrice ?? 0)).toLocaleString();
       
       // Message de succès pour l'édition
       showSuccessPopup(
@@ -858,6 +861,8 @@ async function processSubmit() {
         dispensedAt: new Date().toISOString()
       };
       response = await api.post("/fuel/dispenses", creationPayload);
+      const savedPrice = response.data?.dispense?.unitPrice ?? response.data?.unitPrice ?? payload.unitPrice;
+      const montantTotal = (payload.liters * (savedPrice ?? 0)).toLocaleString();
       
       // Message de succès pour la création
       showSuccessPopup(
@@ -967,7 +972,7 @@ const editItem = (it) => {
     driverId: it.driverId || "",
     tankId: it.tankId || "",
     liters: it.liters || 0,
-    unitPrice: it.unitPrice || 0,
+    unitPrice: it.unitPrice ?? "",
     odometerKm: it.odometerKm || 0,
     isPrivateVehicle: !it.vehicleId && !!it.privatePlate,
     privatePlate: it.privatePlate || "",

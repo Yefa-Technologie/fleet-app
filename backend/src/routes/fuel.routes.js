@@ -4,6 +4,7 @@ import { auth, authPermission } from "../middleware/auth.js";
 import { parse, dispenseSchema, supplySchema } from "../validators.js";
 import { buildUserScope } from "../utils/userScope.js";
 import { logStockAction } from "./reconciliations.routes.js";
+import { resolveUnitPrice } from "../services/fuel-prices.js";
 
 const router = Router();
 
@@ -57,7 +58,7 @@ router.post("/dispenses", authPermission("dispenses.write"), async (req, res, ne
 
       // 4. Enregistrement
       const dispense = await tx.fuelDispense.create({
-        data: { ...data, dispensedAt: new Date() }
+        data: { ...data, unitPrice: await resolveUnitPrice(tank.fuelType, data.unitPrice), dispensedAt: new Date() }
       });
 
       // 5. Mises à jour
@@ -157,7 +158,7 @@ router.post("/supplies", authPermission("supplies.write"), async (req, res, next
           tank: { connect: { id: data.tankId } },        // CORRIGÉ : utiliser connect
           supplier: data.supplier,
           deliveredL: data.deliveredL,
-          unitPrice: data.unitPrice,
+          unitPrice: await resolveUnitPrice(tank.fuelType, data.unitPrice),
           deliveryRef: data.deliveryRef,
           notes: data.notes,
           deliveredAt: data.deliveredAt || new Date()

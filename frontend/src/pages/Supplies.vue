@@ -50,19 +50,19 @@
                 />
               </div>
               <div class="field flex-1">
-                <label>Prix (FCFA)</label>
+                <label>Prix unitaire (FCFA/L)</label>
                 <input 
                   type="number" 
                   v-model.number="form.unitPrice" 
                   class="custom-input" 
-                  placeholder="0" 
+                  :placeholder="referencePrice == null ? 'Facultatif' : String(referencePrice)"
                   min="0"
                   step="0.01"
                 />
               </div>
               
               <div class="total-inline">
-                <span>{{ (form.deliveredL * (form.unitPrice || 0)).toLocaleString() }}</span> 
+                <span>{{ (form.deliveredL * (effectiveUnitPrice ?? 0)).toLocaleString() }}</span>
                 <small>FCFA</small>
               </div>
 
@@ -379,6 +379,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
+import { useFuelUnitPrice } from "../composables/useFuelUnitPrice";
 import api from "../services/api";
 
 // Données
@@ -422,7 +423,7 @@ const form = ref({
   tankId: "",
   supplier: "",
   deliveredL: 0,
-  unitPrice: 0,
+  unitPrice: "",
   deliveryRef: "",
   notes: ""
 });
@@ -433,6 +434,8 @@ const tanksForStation = computed(() => {
   const station = stations.value.find(s => s.id === form.value.stationId);
   return station?.tanks || [];
 });
+const product = computed(() => tanksForStation.value.find(tank => tank.id === form.value.tankId)?.fuelType);
+const { referencePrice, effectiveUnitPrice } = useFuelUnitPrice(form, product, isEditing);
 
 const formValid = computed(() => {
   return form.value.stationId && form.value.tankId && form.value.deliveredL > 0;
@@ -689,7 +692,7 @@ function editItem(item) {
     tankId: item.tankId || "",
     supplier: item.supplier || "",
     deliveredL: item.deliveredL || 0,
-    unitPrice: item.unitPrice || 0,
+    unitPrice: item.unitPrice ?? "",
     deliveryRef: item.deliveryRef || "",
     notes: item.notes || ""
   };
@@ -706,7 +709,7 @@ function cancelEdit() {
     tankId: "",
     supplier: "",
     deliveredL: 0,
-    unitPrice: 0,
+    unitPrice: "",
     deliveryRef: "",
     notes: ""
   };
@@ -744,12 +747,11 @@ async function handleSubmit() {
       tankId: String(form.value.tankId),
       supplier: form.value.supplier?.trim() || null,
       deliveredL: Number(form.value.deliveredL),
-      unitPrice: form.value.unitPrice ? Number(form.value.unitPrice) : null,
+      unitPrice: effectiveUnitPrice.value,
       deliveryRef: form.value.deliveryRef?.trim() || null,
       notes: form.value.notes?.trim() || null
     };
 
-    const montantTotal = (form.value.deliveredL * (form.value.unitPrice || 0)).toLocaleString();
     const station = stations.value.find(s => s.id === form.value.stationId);
     const tankFuelType = getTankFuelType(form.value.tankId);
     
@@ -757,6 +759,7 @@ async function handleSubmit() {
     if (isEditing.value && editingId.value) {
       // Mode édition
       response = await api.put(`/fuel/supplies/${editingId.value}`, payload);
+      const montantTotal = (payload.deliveredL * (payload.unitPrice ?? 0)).toLocaleString();
       
       // Message de succès pour l'édition
       showSuccessPopup(
@@ -778,6 +781,8 @@ async function handleSubmit() {
         deliveredAt: new Date().toISOString()
       };
       response = await api.post("/fuel/supplies", creationPayload);
+      const savedPrice = response.data?.data?.unitPrice ?? response.data?.unitPrice ?? payload.unitPrice;
+      const montantTotal = (payload.deliveredL * (savedPrice ?? 0)).toLocaleString();
       
       // Message de succès pour la création
       showSuccessPopup(
@@ -797,7 +802,7 @@ async function handleSubmit() {
         tankId: "",
         supplier: "",
         deliveredL: 0,
-        unitPrice: 0,
+        unitPrice: "",
         deliveryRef: "",
         notes: ""
       };

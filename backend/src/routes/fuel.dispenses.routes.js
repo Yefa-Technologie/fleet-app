@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
 import { auth, authPermission } from "../middleware/auth.js";
+import { resolveUnitPrice } from "../services/fuel-prices.js";
 import { parse, dispenseSchema } from "../validators.js";
 import { buildUserScope } from "../utils/userScope.js";
 import { z } from "zod";
@@ -13,7 +14,7 @@ const dispenseCreateSchema = z.object({
   vehicleId: z.string().min(5).optional().nullable(),
   driverId: z.string().optional().nullable(),
   liters: z.number().int().positive(),
-  unitPrice: z.number().optional().nullable(),
+  unitPrice: z.number().finite().nonnegative().optional().nullable(),
   odometerKm: z.number().int().nonnegative().optional().nullable(),
   dispensedAt: z.string().datetime().optional(),
   notes: z.string().optional().nullable(),
@@ -165,7 +166,7 @@ router.post("/", authPermission("dispenses.write"), async (req, res, next) => {
           privateFuelType: isPrivateFlow ? data.privateVehicle.fuelType : null,
           driverId: data.driverId || null,
           liters: data.liters,
-          unitPrice: data.unitPrice || null,
+          unitPrice: await resolveUnitPrice(tank.fuelType, data.unitPrice),
           odometerKm: effectiveOdometerKm,
           dispensedAt: new Date(),
           notes: data.notes || null,

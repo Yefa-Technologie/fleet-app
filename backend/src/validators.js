@@ -52,7 +52,7 @@ export const supplySchema = z.object({
   tankId: z.string().min(5),
   supplier: z.string().optional().nullable(),
   deliveredL: z.number().int().positive(),
-  unitPrice: z.number().optional().nullable(),
+  unitPrice: z.number().finite().nonnegative().optional().nullable(),
   deliveryRef: z.string().optional().nullable(),
   deliveredAt: z.string().datetime().optional(),
   notes: z.string().optional().nullable()
@@ -65,7 +65,7 @@ export const dispenseSchema = z.object({
   vehicleId: z.string().min(5),
   driverId: z.string().optional().nullable(),
   liters: z.number().int().positive(),
-  unitPrice: z.number().optional().nullable(),
+  unitPrice: z.number().finite().nonnegative().optional().nullable(),
   odometerKm: z.number().int().nonnegative(),
   dispensedAt: z.string().datetime().optional(),
   notes: z.string().optional().nullable()

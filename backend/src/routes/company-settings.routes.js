@@ -6,6 +6,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { auth, authPermission } from "../middleware/auth.js";
 import { prisma } from "../prisma.js";
+import { fuelPricesSchema, readFuelPrices, saveFuelPrices } from "../services/fuel-prices.js";
 import { isDeveloperAccount, listRolePermissions, managedRoles, saveRolePermissions } from "../services/role-permissions.js";
 
 const router = Router();
@@ -94,6 +95,27 @@ router.post("/logo", authPermission("system.settings"), async (req, res) => {
     settings: next,
     message: "Logo telecharge avec succes",
   });
+});
+
+router.get("/fuel-prices", auth(), async (_req, res, next) => {
+  try {
+    res.json(await readFuelPrices());
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/fuel-prices", authPermission("system.settings"), async (req, res, next) => {
+  const result = fuelPricesSchema.safeParse(req.body);
+  if (!result.success) {
+    return res.status(400).json({ message: "Chaque prix doit être un nombre positif ou nul, ou être laissé vide." });
+  }
+  try {
+    await saveFuelPrices(result.data);
+    return res.json(result.data);
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get("/role-permissions", authPermission("system.roles"), async (req, res, next) => {
