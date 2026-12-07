@@ -1,10 +1,13 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { authApi, setApiToken } from "../services/api";
+import { randomUUID } from "expo-crypto";
+import { DEFAULT_SERVER, getServerApiUrl, normalizeLocalApiUrl } from "../config";
+import { authApi, setApiConnection } from "../services/api";
+import { clearLocalLock, enableLocalLock, getDeviceCredential, readLocalLock, readSessionSecret, saveSessionSecret, setDeviceCredential, unlockDevice } from "../services/deviceSecurity";
 
-const AUTH_TOKEN_KEY = "@driver_token";
-const AUTH_USER_KEY = "@driver_user";
+const CONNECTION_KEY = "@driver_connection";
+const DEFAULT_CONNECTION = { server: DEFAULT_SERVER, session: null };
 const AUTO_REFRESH_INTERVAL_MS = 30 * 1000;
 
 const AuthContext = createContext(null);
@@ -17,12 +20,13 @@ const getAllRoles = (user) => {
 
 const hasDriverRole = (user) => getAllRoles(user).includes("DRIVER");
 const hasStationManagerRole = (user) => getAllRoles(user).includes("STATION_MANAGER");
-// Rôles autorisés sur l'application mobile
-const hasAllowedRole = (user) => hasDriverRole(user) || hasStationManagerRole(user);
+const supervisorRole = (user) => ["SUPER_ADMIN", "FLEET_MANAGER"].find(role => getAllRoles(user).includes(role));
+const hasAllowedRole = (user) => Boolean(supervisorRole(user) || hasDriverRole(user) || hasStationManagerRole(user));
 
 const normalizeMobileUser = (user) => {
   if (!user) return user;
-  const allRoles = getAllRoles(user);
+  const supervisoryRole = supervisorRole(user);
+  if (supervisoryRole) return { ...user, role: supervisoryRole };
 
   // Chauffeur : forcer role = DRIVER
   if (hasDriverRole(user)) {
@@ -43,38 +47,68 @@ const normalizeMobileUser = (user) => {
 };
 
 export const AuthProvider = ({ children }) => {
-  const [token, setToken] = useState(null);
-  const [user, setUser] = useState(null);
+  const [connection, setConnection] = useState(DEFAULT_CONNECTION);
+  const connectionRef = useRef(DEFAULT_CONNECTION);
+  const pendingWrite = useRef(Promise.resolve());
+  const { server, session } = connection;
+  const { token = null, user = null } = session || {};
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [localLock, setLocalLock] = useState(null);
+  const [locked, setLocked] = useState(false);
   const [refreshTick, setRefreshTick] = useState(Date.now());
   const appStateRef = useRef(AppState.currentState);
   const refreshInProgressRef = useRef(false);
   const lastAutoRefreshRef = useRef(Date.now());
 
+  const applyConnection = (next) => {
+    connectionRef.current = next;
+    setApiConnection(getServerApiUrl(next.server), next.session?.token);
+    setConnection(next);
+  };
+
+  const updateConnection = (update) => {
+    const write = pendingWrite.current.then(async () => {
+      const current = connectionRef.current;
+      const next = update(current);
+      if (next === current) return false;
+
+      if (next.session?.token !== current.session?.token) await saveSessionSecret(next.session);
+      const stored = { ...next, session: next.session ? { ...next.session, token: undefined } : null };
+      await AsyncStorage.setItem(CONNECTION_KEY, JSON.stringify(stored));
+      applyConnection(next);
+      return true;
+    });
+    pendingWrite.current = write.catch(() => {});
+    return write;
+  };
+
   useEffect(() => {
     const bootstrap = async () => {
       try {
-        const [storedToken, storedUser] = await Promise.all([
-          AsyncStorage.getItem(AUTH_TOKEN_KEY),
-          AsyncStorage.getItem(AUTH_USER_KEY),
+        const [connectionJson, protectedSession, protection] = await Promise.all([
+          AsyncStorage.getItem(CONNECTION_KEY), readSessionSecret(), readLocalLock(),
         ]);
-
-        if (storedToken && storedUser) {
-          const parsed = JSON.parse(storedUser);
-          if (!hasAllowedRole(parsed)) {
-            await Promise.all([
-              AsyncStorage.removeItem(AUTH_TOKEN_KEY),
-              AsyncStorage.removeItem(AUTH_USER_KEY),
-            ]);
-            setApiToken(null);
-            return;
+        const stored = JSON.parse(connectionJson);
+        setLocalLock(protection);
+        if (stored?.server) {
+          const localApiUrl = stored.server.localApiUrl ? normalizeLocalApiUrl(stored.server.localApiUrl) : "";
+          const mode = stored.server.mode === "local" && localApiUrl ? "local" : "production";
+          const restoredServer = { mode, localApiUrl };
+          const previous = stored.session;
+          const sessionMatches = previous?.apiUrl === getServerApiUrl(restoredServer) &&
+            previous.key && previous.key === protectedSession?.key && protectedSession.token && hasAllowedRole(previous.user);
+          setLocked(Boolean(sessionMatches && protection));
+          applyConnection({
+            server: restoredServer,
+            session: sessionMatches ? { ...previous, token: protectedSession.token, user: normalizeMobileUser(previous.user) } : null,
+          });
+          if (previous?.token) {
+            await AsyncStorage.setItem(CONNECTION_KEY, JSON.stringify({ server: restoredServer, session: null }));
           }
-          const normalized = normalizeMobileUser(parsed);
-          setToken(storedToken);
-          setUser(normalized);
-          setApiToken(storedToken);
         }
+        // Older releases used an unscoped token against a different default server.
+        await AsyncStorage.multiRemove(["@driver_token", "@driver_user"]).catch(() => {});
       } catch (e) {
         setError("Impossible de restaurer la session.");
       } finally {
@@ -84,9 +118,14 @@ export const AuthProvider = ({ children }) => {
     bootstrap();
   }, []);
 
-  const login = async (identifier, password) => {
+  const login = async (phone, password, pairingCode) => {
     setError("");
-    const response = await authApi.login(identifier, password);
+    const origin = connectionRef.current;
+    const apiUrl = getServerApiUrl(origin.server);
+    const credential = pairingCode || await getDeviceCredential(apiUrl, phone);
+    if (!credential) throw new Error("Associe d’abord ce téléphone avec le QR code généré dans ton profil FleetEnergy web.");
+    if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
+    const response = await authApi.login(phone, password, credential, Boolean(pairingCode));
     const nextToken = response?.data?.token;
     const nextUser = response?.data?.user;
 
@@ -95,43 +134,79 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (!hasAllowedRole(nextUser)) {
-      throw new Error("Accès réservé aux chauffeurs et gestionnaires de station.");
+      throw new Error("Ton compte n’a pas accès à l’application mobile.");
     }
     const mobileUser = normalizeMobileUser(nextUser);
+    if (response.data.deviceSecret) await setDeviceCredential(apiUrl, phone, response.data.deviceSecret);
 
-    await Promise.all([
-      AsyncStorage.setItem(AUTH_TOKEN_KEY, nextToken),
-      AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(mobileUser)),
-    ]);
-    setToken(nextToken);
-    setUser(mobileUser);
-    setApiToken(nextToken);
+    const saved = await updateConnection((current) => current === origin
+      ? { ...current, session: { apiUrl, key: randomUUID(), token: nextToken, user: mobileUser } }
+      : current);
+    if (!saved) throw new Error("Le serveur a changé. Reconnectez-vous.");
+    setLocked(false);
   };
 
   const logout = async () => {
-    await Promise.all([
-      AsyncStorage.removeItem(AUTH_TOKEN_KEY),
-      AsyncStorage.removeItem(AUTH_USER_KEY),
-    ]);
-    setToken(null);
-    setUser(null);
-    setApiToken(null);
+    await updateConnection((current) => current.session ? { ...current, session: null } : current);
+    setLocked(false);
+  };
+
+  const configureLock = async (mode, pin) => {
+    if (mode === "off") {
+      await clearLocalLock();
+      setLocalLock(null);
+    } else setLocalLock(await enableLocalLock(mode, pin));
+  };
+
+  const unlock = async (pin) => {
+    if (!localLock) return true;
+    const accepted = await unlockDevice(localLock, pin);
+    if (accepted) setLocked(false);
+    if (!accepted && localLock.tries >= 5) await logout();
+    return accepted;
+  };
+
+  useEffect(() => {
+    if (!localLock || !token) return undefined;
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "background") setLocked(true);
+    });
+    return () => subscription.remove();
+  }, [localLock, token]);
+
+  const changeServer = async (mode, address) => {
+    const localApiUrl = mode === "local" ? normalizeLocalApiUrl(address) : undefined;
+    const changed = await updateConnection((current) => {
+      const nextServer = { mode, localApiUrl: localApiUrl ?? current.server.localApiUrl };
+      if (nextServer.mode === current.server.mode && nextServer.localApiUrl === current.server.localApiUrl) return current;
+      return { server: nextServer, session: null };
+    });
+    if (changed) setError("");
+    return changed;
   };
 
   const refreshMe = async () => {
-    if (!token) return null;
-    const response = await authApi.me();
-    const me = response?.data?.user;
-    if (me) {
-      if (!hasAllowedRole(me)) {
-        await logout();
+    const origin = connectionRef.current;
+    if (!origin.session) return null;
+    let response;
+    try {
+      response = await authApi.me();
+    } catch (requestError) {
+      if (requestError.response?.status === 401) {
+        await updateConnection(current => current === origin ? { ...current, session: null } : current);
+        setLocked(false);
         return null;
       }
-      const mobileUser = normalizeMobileUser(me);
-      setUser(mobileUser);
-      await AsyncStorage.setItem(AUTH_USER_KEY, JSON.stringify(mobileUser));
+      throw requestError;
     }
-    return me || null;
+    const me = response?.data?.user;
+    if (!me) return null;
+
+    const allowed = hasAllowedRole(me);
+    const saved = await updateConnection((current) => current === origin
+      ? { ...current, session: allowed ? { ...current.session, user: normalizeMobileUser(me) } : null }
+      : current);
+    return saved && allowed ? me : null;
   };
 
   useEffect(() => {
@@ -180,12 +255,20 @@ export const AuthProvider = ({ children }) => {
       isAuthenticated: !!token && !!user,
       isDriver: user?.role === "DRIVER",
       isStationManager: user?.role === "STATION_MANAGER",
+      isSupervisor: Boolean(supervisorRole(user)),
+      locked,
+      localLockMode: localLock?.mode,
+      configureLock,
+      unlock,
+      server,
+      apiUrl: getServerApiUrl(server),
+      changeServer,
       login,
       logout,
       refreshMe,
       refreshTick,
     }),
-    [token, user, loading, error, refreshTick]
+    [token, user, server, loading, locked, localLock, error, refreshTick]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

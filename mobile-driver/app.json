@@ -3,12 +3,11 @@
     "name": "FLEETENERGY Driver",
     "slug": "fleetenergy-driver",
     "scheme": "fleetenergydriver",
-    "version": "1.0.0.1",
+    "version": "2.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "jsEngine": "hermes",
     "extra": {
-      "apiUrl": "http://193.168.173.181/api",
       "eas": {
         "projectId": "c0de82e2-6486-4898-84a1-c2a7d36b760e"
       }
@@ -21,7 +20,7 @@
         "backgroundColor": "#1d4ed8",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
-      "versionCode": 4
+      "versionCode": 8
     },
     "ios": {
       "bundleIdentifier": "com.fleetenergy.driver",
@@ -55,7 +54,8 @@
             }
           }
         }
-      ]
+      ],
+      "expo-secure-store"
     ]
   }
 }

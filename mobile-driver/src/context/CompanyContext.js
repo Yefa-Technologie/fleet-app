@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { companyApi } from "../services/api";
-import { API_URL } from "../config";
 import { useAuth } from "./AuthContext";
 
 const defaultCompany = {
@@ -11,45 +10,43 @@ const defaultCompany = {
 
 const CompanyContext = createContext(null);
 
-const resolveLogoUrl = (logoUrl) => {
+const resolveLogoUrl = (logoUrl, apiUrl) => {
   if (!logoUrl) return "";
   if (String(logoUrl).startsWith("http")) return logoUrl;
-  const base = String(API_URL).replace(/\/api\/?$/, "");
+  const base = apiUrl.replace(/\/api$/, "");
   if (String(logoUrl).startsWith("/")) return `${base}${logoUrl}`;
   return `${base}/${String(logoUrl).replace(/^\/+/, "")}`;
 };
 
 export const CompanyProvider = ({ children }) => {
-  const { isAuthenticated, refreshTick } = useAuth();
-  const [company, setCompany] = useState(defaultCompany);
+  const { isAuthenticated, token, apiUrl, refreshTick } = useAuth();
+  const [branding, setBranding] = useState(null);
 
-  const loadCompany = async () => {
-    try {
-      const res = await companyApi.settings();
-      const settings = res?.data?.settings || {};
-      setCompany({
-        ...defaultCompany,
-        ...settings,
-        logoUrl: resolveLogoUrl(settings.logoUrl || ""),
-      });
-    } catch {
-      setCompany(defaultCompany);
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setBranding(null);
+      return;
     }
-  };
+    let active = true;
+    companyApi.settings().then(({ data }) => {
+      if (!active) return;
+      const settings = data?.settings || {};
+      setBranding({
+        token,
+        apiUrl,
+        company: { ...defaultCompany, ...settings, logoUrl: resolveLogoUrl(settings.logoUrl, apiUrl) },
+      });
+    }).catch(() => {
+      if (active) setBranding(null);
+    });
+    return () => { active = false; };
+  }, [apiUrl, token, refreshTick, isAuthenticated]);
 
-  useEffect(() => {
-    if (isAuthenticated) loadCompany();
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    if (isAuthenticated) loadCompany();
-  }, [refreshTick, isAuthenticated]);
-
+  const company = isAuthenticated && branding?.apiUrl === apiUrl && branding.token === token
+    ? branding.company
+    : defaultCompany;
   const value = useMemo(
-    () => ({
-      company,
-      reloadCompany: loadCompany,
-    }),
+    () => ({ company }),
     [company]
   );
 

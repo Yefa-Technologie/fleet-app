@@ -6,11 +6,12 @@ import LoginScreen from "../screens/LoginScreen";
 import DriverTabs from "./DriverTabs";
 import StationManagerNavigator from "./StationManagerNavigator";
 import { useAuth } from "../context/AuthContext";
+import DeviceLock from "../components/DeviceLock";
 
 const Stack = createNativeStackNavigator();
 
 const RootNavigator = () => {
-  const { loading, isAuthenticated, isStationManager } = useAuth();
+  const { loading, isAuthenticated, isStationManager, locked } = useAuth();
 
   if (loading) {
     return (
@@ -19,6 +20,7 @@ const RootNavigator = () => {
       </View>
     );
   }
+  if (locked && isAuthenticated) return <DeviceLock locked />;
 
   return (
     <NavigationContainer>

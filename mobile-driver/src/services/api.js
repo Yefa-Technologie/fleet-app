@@ -1,15 +1,16 @@
 import axios from "axios";
-import { API_URL } from "../config";
+import { PRODUCTION_API_URL } from "../config";
 
 const api = axios.create({
-  baseURL: API_URL,
+  baseURL: PRODUCTION_API_URL,
   timeout: 30000,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-export const setApiToken = (token) => {
+export const setApiConnection = (baseURL, token) => {
+  api.defaults.baseURL = baseURL;
   if (token) {
     api.defaults.headers.common.Authorization = `Bearer ${token}`;
   } else {
@@ -18,12 +19,18 @@ export const setApiToken = (token) => {
 };
 
 export const authApi = {
-  login: (identifier, password) => api.post("/auth/login", { identifier, password }),
+  login: (phone, password, credential, pairing) => api.post("/mobile/access/login", { phone, password, credential, pairing }),
   me: () => api.get("/auth/me"),
+};
+
+export const mobileApi = {
+  fleet: () => api.get("/mobile/fleet"),
+  alerts: () => api.get("/mobile/alerts"),
 };
 
 export const companyApi = {
   settings: () => api.get("/company-settings"),
+  fuelPrices: () => api.get("/company-settings/fuel-prices"),
 };
 
 export const driverApi = {

@@ -228,6 +228,7 @@
         </div>
       </div>
     </div>
+    <MobilePairing v-if="canUseMobile" />
   </div>
 </template>
 
@@ -235,8 +236,11 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useAuthStore } from "../stores/auth";
 import api from "../services/api";
+import MobilePairing from "../components/MobilePairing.vue";
 
 const auth = useAuthStore();
+const canUseMobile = computed(() => [auth.user?.role, ...(auth.user?.roles || [])]
+  .some(role => ["DRIVER", "STATION_MANAGER", "FLEET_MANAGER", "SUPER_ADMIN"].includes(role)));
 const saving = ref(false);
 const loadingHistory = ref(false);
 const error = ref("");

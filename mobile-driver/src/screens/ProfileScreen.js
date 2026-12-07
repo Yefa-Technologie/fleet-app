@@ -1,11 +1,15 @@
 import React, { useState } from "react";
-import { Alert, Modal, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { Alert, Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import QRCode from "react-native-qrcode-svg";
+import Constants from "expo-constants";
 import Screen from "../components/Screen";
 import Card from "../components/Card";
 import CompanyHeader from "../components/CompanyHeader";
+import AccountAvatar, { getAccountName, getAccountRoleLabel } from "../components/AccountAvatar";
+import ServerSettings from "../components/ServerSettings";
+import DeviceLock from "../components/DeviceLock";
 import { useAuth } from "../context/AuthContext";
 
 // ─── Info row ─────────────────────────────────────────────────────────────────
@@ -31,9 +35,7 @@ const rowS = StyleSheet.create({
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 const ProfileScreen = () => {
-  const { width } = useWindowDimensions();
-  const isTablet = width >= 768;
-  const { user, logout, isDriver } = useAuth();
+  const { user, apiUrl, logout, isDriver } = useAuth();
   const [showQR, setShowQR] = useState(false);
 
   const onLogout = () => {
@@ -42,14 +44,6 @@ const ProfileScreen = () => {
       { text: "Se déconnecter", style: "destructive", onPress: logout },
     ]);
   };
-
-  // Initiales pour l'avatar
-  const initials = (user?.name || "?")
-    .split(" ")
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
   // Payload QR code pour le chauffeur
   const qrPayload = JSON.stringify({
@@ -60,11 +54,13 @@ const ProfileScreen = () => {
     driverName: user?.name || null,
   });
 
-  const subtitle = isDriver ? "Compte chauffeur" : "Compte gestionnaire";
+  const subtitle = getAccountRoleLabel(user?.role);
 
   return (
     <Screen>
-      <CompanyHeader subtitle={subtitle} />
+      <CompanyHeader subtitle={subtitle} showAccount={false} />
+      <ServerSettings />
+      <DeviceLock />
 
       {/* ── Modal QR code ────────────────────────────────────────────── */}
       {isDriver && (
@@ -90,18 +86,11 @@ const ProfileScreen = () => {
 
       {/* ── Avatar + name ────────────────────────────────────────────── */}
       <View style={styles.avatarSection}>
-        <LinearGradient
-          colors={["#1d4ed8", "#4f46e5"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.avatarCircle}
-        >
-          <Text style={styles.avatarInitials}>{initials}</Text>
-        </LinearGradient>
-        <Text style={styles.userName}>{user?.name || "Chauffeur"}</Text>
+        <AccountAvatar user={user} apiUrl={apiUrl} size={80} />
+        <Text style={styles.userName}>{getAccountName(user)}</Text>
         <View style={styles.roleBadge}>
           <Ionicons name="person-outline" size={11} color="#4f46e5" />
-          <Text style={styles.roleText}>{user?.role || "DRIVER"}</Text>
+          <Text style={styles.roleText}>{getAccountRoleLabel(user?.role)}</Text>
         </View>
       </View>
 
@@ -140,7 +129,7 @@ const ProfileScreen = () => {
         <InfoRow icon="mail-outline" label="EMAIL" value={user?.email} iconColor="#4f46e5" />
         <InfoRow icon="id-card-outline" label="N° PERMIS" value={user?.licenseNo} iconColor="#0891b2" />
         {!!user?.mobileOriginalRole && (
-          <InfoRow icon="briefcase-outline" label="RÔLE D'ORIGINE" value={user.mobileOriginalRole} iconColor="#7c3aed" />
+          <InfoRow icon="briefcase-outline" label="RÔLE D'ORIGINE" value={getAccountRoleLabel(user.mobileOriginalRole)} iconColor="#7c3aed" />
         )}
         {!user?.assignedVehicle?.plate && (
           <InfoRow icon="car-outline" label="VÉHICULE" value="Non assigné" iconColor="#94a3b8" />
@@ -155,7 +144,7 @@ const ProfileScreen = () => {
         </View>
       </TouchableOpacity>
 
-      <Text style={styles.version}>FleetEnergy Driver · v1.0.4</Text>
+      <Text style={styles.version}>FleetEnergy Driver · v{Constants.expoConfig?.version || "2.0.0"}</Text>
     </Screen>
   );
 };
@@ -163,19 +152,6 @@ const ProfileScreen = () => {
 const styles = StyleSheet.create({
   // Avatar
   avatarSection: { alignItems: "center", gap: 8, paddingVertical: 8 },
-  avatarCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#1d4ed8",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 5,
-  },
-  avatarInitials: { fontSize: 28, fontWeight: "900", color: "#ffffff" },
   userName: { fontSize: 20, fontWeight: "800", color: "#0f172a", textAlign: "center" },
   roleBadge: {
     flexDirection: "row",

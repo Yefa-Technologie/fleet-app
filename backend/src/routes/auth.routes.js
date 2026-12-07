@@ -23,7 +23,7 @@ const USER_INCLUDE = {
   assignedStation: { select: { id: true, name: true } },
 };
 
-const sanitizeUser = (user, avatarUrlOverride = null) => {
+export const sanitizeUser = (user, avatarUrlOverride = null) => {
   if (!user) return null;
   const { password, ...rest } = user;
   const extraRoles = Array.isArray(rest.roles) ? rest.roles : [];
@@ -37,7 +37,7 @@ const sanitizeUser = (user, avatarUrlOverride = null) => {
   };
 };
 
-const buildToken = (user) => {
+export const buildToken = (user, mobileDeviceId) => {
   const assignedStationIds = extractAssignedStationIds(user);
   const roles = Array.isArray(user?.roles) ? user.roles : [];
   return jwt.sign(
@@ -50,6 +50,7 @@ const buildToken = (user) => {
       assignedVehicleId: user.assignedVehicleId || null,
       assignedStationId: user.assignedStationId || null,
       assignedStationIds,
+      ...(mobileDeviceId ? { mobileDeviceId } : {}),
     },
     getJwtSecret(),
     { expiresIn: '24h' }
@@ -109,7 +110,7 @@ const normalizeAvatarUrl = (url) => {
   return `/api/auth/avatar/${filename}`;
 };
 
-const getAvatarUrlForUser = async (user) => {
+export const getAvatarUrlForUser = async (user) => {
   const id = user?.id;
   if (!id) return null;
   if (user.avatarUrl) return normalizeAvatarUrl(user.avatarUrl);

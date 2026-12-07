@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,15 +13,21 @@ import {
   View,
 } from "react-native";
 import { Feather, MaterialIcons } from "@expo/vector-icons";
+import { CameraView, useCameraPermissions } from "expo-camera";
 import Screen from "../components/Screen";
+import ServerSettings from "../components/ServerSettings";
 import { useAuth } from "../context/AuthContext";
 
 const LoginScreen = () => {
   const { width } = useWindowDimensions();
   const isTablet = width >= 900;
   const { login, setError, error } = useAuth();
-  const [licenseNo, setLicenseNo] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [pairingCode, setPairingCode] = useState("");
+  const [enterCode, setEnterCode] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -28,7 +35,7 @@ const LoginScreen = () => {
     setLoading(true);
     setError("");
     try {
-      await login(licenseNo.trim(), password);
+      await login(phone.trim(), password, pairingCode);
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Erreur de connexion");
     } finally {
@@ -36,14 +43,32 @@ const LoginScreen = () => {
     }
   };
 
+  const openScanner = async () => {
+    const access = permission?.granted ? permission : await requestPermission();
+    if (access.granted) setScanning(true);
+    else setError("Autorise la caméra pour scanner le QR code d’association.");
+  };
+
   return (
     <Screen scroll={false}>
+      <Modal visible={scanning} onRequestClose={() => setScanning(false)}>
+        <CameraView style={styles.root} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => {
+          const match = /^FLEET_PAIR:([a-f0-9]{64})$/.exec(data);
+          if (match) { setPairingCode(match[1]); setScanning(false); setError(""); }
+        }} />
+        <TouchableOpacity style={styles.scanClose} onPress={() => setScanning(false)}>
+          <Text>Fermer le scanner</Text>
+        </TouchableOpacity>
+      </Modal>
       <KeyboardAvoidingView style={styles.root} behavior="padding" keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={[styles.shell, isTablet && styles.shellTablet]}>
           <View style={[styles.hero, isTablet && styles.heroTablet]}>
-            <View style={styles.brandChip}>
-              <Text style={styles.brandChipText}>FLEETENERGY</Text>
+            <View style={styles.heroTop}>
+              <View style={styles.brandChip}>
+                <Text style={styles.brandChipText}>FLEETENERGY</Text>
+              </View>
+              <ServerSettings compact disabled={loading} onChanged={() => { setPhone(""); setPassword(""); setPairingCode(""); }} />
             </View>
             <View style={styles.heroLogo}>
               <MaterialIcons name="local-gas-station" size={26} color="#4f46e5" />
@@ -67,31 +92,36 @@ const LoginScreen = () => {
             <Text style={[styles.welcome, isTablet && styles.welcomeTablet]}>Bienvenue !</Text>
             <Text style={styles.welcomeSub}>Connectez-vous pour accéder à votre espace.</Text>
 
-            <Text style={styles.label}>Identifiant</Text>
+            <Text style={styles.label}>Numéro de téléphone</Text>
             <View style={styles.inputWrap}>
               <Feather name="credit-card" size={18} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="Email ou n° de permis"
+                placeholder="+2250700000000"
+                placeholderTextColor="#64748b"
                 autoCapitalize="none"
-                keyboardType="email-address"
+                keyboardType="phone-pad"
                 autoCorrect={false}
-                value={licenseNo}
-                onChangeText={setLicenseNo}
+                value={phone}
+                onChangeText={setPhone}
               />
             </View>
 
-            <Text style={styles.label}>Code</Text>
+            <Text style={styles.label}>Mot de passe</Text>
             <View style={styles.inputWrap}>
               <Feather name="lock" size={18} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
                 style={[styles.input, styles.inputWithToggle]}
-                placeholder="Votre code"
+                placeholder="Votre mot de passe"
+                placeholderTextColor="#64748b"
+                selectionColor="#1d4ed8"
                 secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
               />
-              <TouchableOpacity style={styles.eyeToggle} onPress={() => setShowPassword(v => !v)}>
+              <TouchableOpacity style={styles.eyeToggle} accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                onPress={() => setShowPassword(v => !v)}>
                 <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#94a3b8" />
               </TouchableOpacity>
             </View>
@@ -99,12 +129,22 @@ const LoginScreen = () => {
             {!!error && <Text style={styles.error}>{error}</Text>}
 
             <TouchableOpacity
-              style={[styles.button, (loading || !licenseNo || !password) && styles.buttonDisabled]}
+              style={[styles.button, (loading || !phone || !password) && styles.buttonDisabled]}
               onPress={onSubmit}
-              disabled={loading || !licenseNo || !password}
+              disabled={loading || !phone || !password}
             >
               {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Se connecter</Text>}
             </TouchableOpacity>
+            <TouchableOpacity style={styles.pairButton} onPress={openScanner} disabled={loading}>
+              <Text style={styles.pairLabel}>{pairingCode ? "Code d’association renseigné" : "Associer ce téléphone"}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.pairButton} onPress={() => setEnterCode(!enterCode)} disabled={loading}>
+              <Text style={styles.pairLabel}>Saisir le code d’association</Text>
+            </TouchableOpacity>
+            {enterCode && <TextInput style={styles.input} value={pairingCode} onChangeText={value => setPairingCode(value.trim())}
+              accessibilityLabel="Code d’association" placeholder="Code du profil web" placeholderTextColor="#64748b"
+              autoCapitalize="none" autoCorrect={false} maxLength={64} />}
+            <Text style={styles.welcomeSub}>Le QR code se génère dans Mon Profil sur FleetEnergy web.</Text>
           </View>
         </View>
         </ScrollView>
@@ -114,6 +154,9 @@ const LoginScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  pairButton: { alignItems: "center", justifyContent: "center", minHeight: 44, marginTop: 8 },
+  pairLabel: { color: "#1d4ed8", fontWeight: "700" },
+  scanClose: { padding: 20, alignItems: "center", backgroundColor: "#fff" },
   root: {
     flex: 1,
   },
@@ -150,8 +193,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
   },
+  heroTop: { width: "100%", flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   brandChip: {
-    alignSelf: "flex-start",
     borderWidth: 1,
     borderColor: "#c7d2fe",
     backgroundColor: "#fff",
@@ -261,6 +304,7 @@ const styles = StyleSheet.create({
     borderColor: "#cbd5e1",
     borderRadius: 12,
     backgroundColor: "#fff",
+    color: "#0f172a",
     paddingLeft: 36,
     paddingRight: 12,
     paddingVertical: 12,

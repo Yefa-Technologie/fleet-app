@@ -34,8 +34,30 @@ model User {
   reconValidated              StockReconciliation[]      @relation("ReconciliationValidator")
   stockAuditLogs              StockAuditLog[]            @relation("StockAuditUser")
 
+  mobileAccess                MobileAccess?
+
   @@index([assignedStationId])
   @@index([assignedVehicleId])
+}
+
+model MobileAccess {
+  userId           String         @id
+  phone            String         @unique
+  passwordHash     String
+  pairingHash      String?        @unique
+  pairingExpiresAt DateTime?
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  devices          MobileDevice[]
+}
+
+model MobileDevice {
+  id         String       @id @default(cuid())
+  userId     String
+  secretHash String       @unique
+  createdAt  DateTime     @default(now())
+  access     MobileAccess @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model LoginHistory {

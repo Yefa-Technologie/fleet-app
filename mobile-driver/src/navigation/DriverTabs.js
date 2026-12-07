@@ -7,6 +7,8 @@ import DriverDashboardScreen from "../screens/DriverDashboardScreen";
 import DriverVehicleScreen from "../screens/DriverVehicleScreen";
 import DriverReportsScreen from "../screens/DriverReportsScreen";
 import ProfileScreen from "../screens/ProfileScreen";
+import FleetScreen from "../screens/FleetScreen";
+import { useAuth } from "../context/AuthContext";
 
 const Tab = createBottomTabNavigator();
 
@@ -30,6 +32,7 @@ const AnimatedTabIcon = ({ focused, onName, offName, color, size }) => {
 };
 
 const DriverTabs = () => {
+  const { isSupervisor } = useAuth();
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isTablet = width >= 768;
@@ -78,9 +81,13 @@ const DriverTabs = () => {
         },
       })}
     >
-      <Tab.Screen name="Dashboard" component={DriverDashboardScreen} options={{ title: "Accueil" }} />
-      <Tab.Screen name="MonVehicule" component={DriverVehicleScreen} options={{ title: "Mon véhicule" }} />
-      <Tab.Screen name="Rapports" component={DriverReportsScreen} />
+      {isSupervisor ? <Tab.Screen name="Dashboard" component={FleetScreen} options={{ title: "Parc" }} /> : (
+        <>
+          <Tab.Screen name="Dashboard" component={DriverDashboardScreen} options={{ title: "Accueil" }} />
+          <Tab.Screen name="MonVehicule" component={DriverVehicleScreen} options={{ title: "Mon véhicule" }} />
+          <Tab.Screen name="Rapports" component={DriverReportsScreen} />
+        </>
+      )}
       <Tab.Screen name="Profil" component={ProfileScreen} />
     </Tab.Navigator>
   );

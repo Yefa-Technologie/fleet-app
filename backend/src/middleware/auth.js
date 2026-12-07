@@ -44,6 +44,19 @@ export function auth(requiredRoles = []) {
         assignedStationIds: extractAssignedStationIds(user),
       };
 
+      if (payload.mobileDeviceId) {
+        const device = await prisma.mobileDevice.findFirst({
+          where: { id: payload.mobileDeviceId, userId: user.id }, select: { id: true },
+        });
+        if (!device) return res.status(401).json({ message: "Appareil révoqué. Associez-le de nouveau." });
+        req.user.mobileDeviceId = device.id;
+        const canRecordDispense = req.method === "POST" && req.baseUrl === "/api/fuel/dispenses" &&
+          req.path === "/" && allRoles.includes("STATION_MANAGER");
+        if (!["GET", "HEAD"].includes(req.method) && !canRecordDispense) {
+          return res.status(403).json({ message: "Cette opération doit être effectuée dans FleetEnergy web." });
+        }
+      }
+
       if (requiredRoles.length && !requiredRoles.some((r) => allRoles.includes(r))) {
         return res.status(403).json({ message: "Forbidden" });
       }

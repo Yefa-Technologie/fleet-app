@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,8 +14,9 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { stationApi } from "../services/api";
+import { companyApi, stationApi } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { getAccountName, getAccountRoleLabel } from "../components/AccountAvatar";
 
 const FUEL_LABELS = {
   DIESEL: "Diesel",
@@ -65,12 +66,27 @@ const DispenseFormScreen = ({ route, navigation }) => {
     vehicle?.odometerKm ? String(vehicle.odometerKm) : ""
   );
   const [unitPrice, setUnitPrice] = useState("");
+  const [fuelPrices, setFuelPrices] = useState({});
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const selectedTank = tanks.find((t) => t.id === tankId);
+  const referencePrice = fuelPrices[selectedTank?.fuelType] ?? null;
+  const effectiveUnitPrice = unitPrice.trim() === "" ? referencePrice : Number(unitPrice.trim().replace(",", "."));
+
+  useEffect(() => {
+    let active = true;
+    companyApi.fuelPrices().then(({ data }) => {
+      if (active) setFuelPrices(data);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const validate = () => {
+    if (effectiveUnitPrice !== null && (!Number.isFinite(effectiveUnitPrice) || effectiveUnitPrice < 0)) {
+      Alert.alert("Prix invalide", "Le prix par litre doit être positif ou nul.");
+      return false;
+    }
     if (tanks.length === 0) {
       Alert.alert(
         "Ravitaillement impossible",
@@ -118,7 +134,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
         vehicleId: vehicle.id,
         liters: parseInt(liters, 10),
         odometerKm: parseInt(odometerKm, 10),
-        unitPrice: unitPrice ? parseFloat(unitPrice) : null,
+        unitPrice: effectiveUnitPrice,
         notes: notes.trim() || null,
       });
 
@@ -155,6 +171,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
           <View style={styles.headerCenter}>
             <Text style={styles.headerLabel}>RAVITAILLEMENT</Text>
             <Text style={styles.headerPlate}>{vehicle?.plate || "-"}</Text>
+            {user && <Text style={styles.headerAccount} numberOfLines={1}>{getAccountName(user)} · {getAccountRoleLabel(user.role)}</Text>}
           </View>
           <View style={styles.backBtn} />
         </LinearGradient>
@@ -246,7 +263,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
               <View style={styles.inputWrap}>
                 <TextInput
                   style={styles.input}
-                  placeholder="0"
+                  placeholder={referencePrice == null ? "Facultatif" : String(referencePrice)}
                   placeholderTextColor="#94a3b8"
                   value={liters}
                   onChangeText={setLiters}
@@ -309,13 +326,13 @@ const DispenseFormScreen = ({ route, navigation }) => {
             </Field>
 
             {/* Récapitulatif */}
-            {liters && parseInt(liters, 10) > 0 && unitPrice && parseFloat(unitPrice) > 0 && (
+            {liters && parseInt(liters, 10) > 0 && Number.isFinite(effectiveUnitPrice) && (
               <View style={styles.recap}>
                 <Ionicons name="receipt-outline" size={16} color="#0891b2" />
                 <Text style={styles.recapText}>
                   Total estimé :{" "}
                   <Text style={styles.recapAmount}>
-                    {(parseInt(liters, 10) * parseFloat(unitPrice)).toLocaleString()} FCFA
+                    {(parseInt(liters, 10) * effectiveUnitPrice).toLocaleString()} FCFA
                   </Text>
                 </Text>
               </View>
@@ -362,6 +379,7 @@ const styles = StyleSheet.create({
   headerCenter: { flex: 1, alignItems: "center" },
   headerLabel: { fontSize: 9, color: "#93c5fd", fontWeight: "700", letterSpacing: 1.5 },
   headerPlate: { fontSize: 22, fontWeight: "900", color: "#ffffff", letterSpacing: 2, marginTop: 2 },
+  headerAccount: { color: "#dbeafe", fontSize: 12, marginTop: 4 },
 
   // Scroll
   scroll: { padding: 16, gap: 14, paddingBottom: 8 },

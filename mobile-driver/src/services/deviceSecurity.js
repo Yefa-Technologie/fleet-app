@@ -1,0 +1,58 @@
+import * as Crypto from "expo-crypto";
+import * as SecureStore from "expo-secure-store";
+import * as LocalAuthentication from "expo-local-authentication";
+
+const hash = (value) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);
+export const normalizePhone = (phone) => phone.trim().replace(/[\s().-]/g, "").replace(/^00/, "+");
+const deviceKey = async (apiUrl, phone) => "fleet-device-" + await hash(apiUrl + "|" + normalizePhone(phone));
+export const getDeviceCredential = async (apiUrl, phone) => SecureStore.getItemAsync(await deviceKey(apiUrl, phone));
+export const setDeviceCredential = async (apiUrl, phone, secret) => SecureStore.setItemAsync(await deviceKey(apiUrl, phone), secret);
+
+const sessionKey = "fleet-mobile-session";
+const lockKey = "fleet-mobile-lock";
+export const readSessionSecret = async () => JSON.parse(await SecureStore.getItemAsync(sessionKey));
+export const saveSessionSecret = (session) => session
+  ? SecureStore.setItemAsync(sessionKey, JSON.stringify({ token: session.token, key: session.key }))
+  : SecureStore.deleteItemAsync(sessionKey);
+
+export const readLocalLock = async () => JSON.parse(await SecureStore.getItemAsync(lockKey));
+const writeLock = (lock) => SecureStore.setItemAsync(lockKey, JSON.stringify(lock));
+export const clearLocalLock = () => SecureStore.deleteItemAsync(lockKey);
+
+export async function checkBiometrics() {
+  const types = await LocalAuthentication.supportedAuthenticationTypesAsync();
+  if (!types.includes(LocalAuthentication.AuthenticationType.FINGERPRINT) || !(await LocalAuthentication.isEnrolledAsync())) {
+    throw new Error("Configure une empreinte dans les paramètres du téléphone.");
+  }
+  const result = await LocalAuthentication.authenticateAsync({
+    promptMessage: "Déverrouiller FleetEnergy", disableDeviceFallback: true, biometricsSecurityLevel: "strong",
+  });
+  if (!result.success) throw new Error("L’empreinte n’a pas été validée.");
+}
+
+export async function enableLocalLock(mode, pin) {
+  if (mode === "pin") {
+    if (!/^\d{4,8}$/.test(pin)) throw new Error("Choisis un PIN local de 4 à 8 chiffres.");
+    const salt = Crypto.randomUUID();
+    const lock = { mode, salt, pinHash: await hash(salt + pin), tries: 0 };
+    await writeLock(lock);
+    return lock;
+  }
+  await checkBiometrics();
+  const lock = { mode: "fingerprint" };
+  await writeLock(lock);
+  return lock;
+}
+
+export async function unlockDevice(lock, pin) {
+  if (lock.mode === "fingerprint") { await checkBiometrics(); return true; }
+  if (lock.tries >= 5) return false;
+  if (await hash(lock.salt + pin) !== lock.pinHash) {
+    lock.tries += 1;
+    await writeLock(lock);
+    return false;
+  }
+  lock.tries = 0;
+  await writeLock(lock);
+  return true;
+}
