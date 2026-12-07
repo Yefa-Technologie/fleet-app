@@ -55,14 +55,14 @@
                   type="number" 
                   v-model.number="form.unitPrice" 
                   class="custom-input" 
-                  :placeholder="referencePrice == null ? 'Facultatif' : String(referencePrice)"
+                  placeholder="Prix fournisseur"
                   min="0"
                   step="0.01"
                 />
               </div>
               
               <div class="total-inline">
-                <span>{{ (form.deliveredL * (effectiveUnitPrice ?? 0)).toLocaleString() }}</span>
+                <span>{{ (form.deliveredL * (form.unitPrice || 0)).toLocaleString() }}</span>
                 <small>FCFA</small>
               </div>
 
@@ -379,7 +379,6 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
-import { useFuelUnitPrice } from "../composables/useFuelUnitPrice";
 import api from "../services/api";
 
 // Données
@@ -434,8 +433,6 @@ const tanksForStation = computed(() => {
   const station = stations.value.find(s => s.id === form.value.stationId);
   return station?.tanks || [];
 });
-const product = computed(() => tanksForStation.value.find(tank => tank.id === form.value.tankId)?.fuelType);
-const { referencePrice, effectiveUnitPrice } = useFuelUnitPrice(form, product, isEditing);
 
 const formValid = computed(() => {
   return form.value.stationId && form.value.tankId && form.value.deliveredL > 0;
@@ -747,7 +744,7 @@ async function handleSubmit() {
       tankId: String(form.value.tankId),
       supplier: form.value.supplier?.trim() || null,
       deliveredL: Number(form.value.deliveredL),
-      unitPrice: effectiveUnitPrice.value,
+      unitPrice: form.value.unitPrice === "" ? null : form.value.unitPrice,
       deliveryRef: form.value.deliveryRef?.trim() || null,
       notes: form.value.notes?.trim() || null
     };

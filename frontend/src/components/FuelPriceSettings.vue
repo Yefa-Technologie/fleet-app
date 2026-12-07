@@ -1,7 +1,7 @@
 <template>
   <section class="price-settings">
     <h2>Prix des carburants et lubrifiants</h2>
-    <p>Prix de référence pour les nouveaux approvisionnements et ravitaillements. Laisse un champ vide pour désactiver le prix par défaut.</p>
+    <p>Prix de référence pour les nouveaux ravitaillements. Laisse un champ vide pour désactiver le prix par défaut.</p>
     <form v-if="prices" @submit.prevent="save">
       <div class="price-grid">
         <label v-for="(label, key) in products" :key="key">

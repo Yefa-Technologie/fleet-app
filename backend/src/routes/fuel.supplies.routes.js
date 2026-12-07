@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
 import { auth, authPermission } from "../middleware/auth.js";
-import { resolveUnitPrice } from "../services/fuel-prices.js";
 import { parse, supplySchema } from "../validators.js";
 import { buildUserScope } from "../utils/userScope.js";
 
@@ -223,7 +222,7 @@ router.post("/supplies", authPermission("supplies.write"), async (req, res, next
           tank: { connect: { id: data.tankId } },
           supplier: data.supplier,
           deliveredL: data.deliveredL,
-          unitPrice: await resolveUnitPrice(tank.fuelType, data.unitPrice),
+          unitPrice: data.unitPrice,
           deliveryRef: data.deliveryRef,
           notes: data.notes,
           deliveredAt: data.deliveredAt || new Date()

@@ -158,7 +158,7 @@ router.post("/supplies", authPermission("supplies.write"), async (req, res, next
           tank: { connect: { id: data.tankId } },        // CORRIGÉ : utiliser connect
           supplier: data.supplier,
           deliveredL: data.deliveredL,
-          unitPrice: await resolveUnitPrice(tank.fuelType, data.unitPrice),
+          unitPrice: data.unitPrice,
           deliveryRef: data.deliveryRef,
           notes: data.notes,
           deliveredAt: data.deliveredAt || new Date()
