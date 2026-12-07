@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, insuranceSchema } from "../validators.js";
 import { errorHandler } from "../middleware/errors.js";
 import { buildUserScope } from "../utils/userScope.js";
@@ -59,7 +59,7 @@ router.get("/:id", auth(), async (req, res, next) => {
 /**
  * POST / - Création d'un contrat avec Durée
  */
-router.post("/", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.post("/", authPermission("insurance.write"), async (req, res, next) => {
   try {
     // 1. Validation : On force la conversion en Number pour Prisma
     const data = parse(insuranceSchema, {
@@ -98,7 +98,7 @@ router.post("/", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) 
 /**
  * PUT /:id - Mise à jour d'un contrat
  */
-router.put("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.put("/:id", authPermission("insurance.write"), async (req, res, next) => {
   try {
     const existing = await prisma.insurancePolicy.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ message: "Contrat introuvable" });
@@ -131,7 +131,7 @@ router.put("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next
 /**
  * DELETE /:id - Suppression d'un contrat
  */
-router.delete("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.delete("/:id", authPermission("insurance.delete"), async (req, res, next) => {
   try {
     await prisma.insurancePolicy.delete({ where: { id: req.params.id } });
     res.status(204).end();

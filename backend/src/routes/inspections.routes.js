@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, inspectionSchema } from "../validators.js";
 import { errorHandler } from "../middleware/errors.js";
 import { z } from "zod";
@@ -73,7 +73,7 @@ router.get("/:id", auth(), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post("/", auth(["SUPER_ADMIN", "FLEET_MANAGER", "VEHICLE_MANAGER", "STATION_MANAGER", "DRIVER"]), async (req, res, next) => {
+router.post("/", authPermission("inspections.write"), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
     const data = parse(inspectionSchema, req.body);
@@ -111,7 +111,7 @@ router.post("/", auth(["SUPER_ADMIN", "FLEET_MANAGER", "VEHICLE_MANAGER", "STATI
   } catch (e) { next(e); }
 });
 
-router.put("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER", "VEHICLE_MANAGER", "STATION_MANAGER", "DRIVER"]), async (req, res, next) => {
+router.put("/:id", authPermission("inspections.write"), async (req, res, next) => {
   try {
     const data = parse(inspectionSchema.partial(), req.body);
     const existing = await prisma.inspection.findUnique({ where: { id: req.params.id } });
@@ -137,7 +137,7 @@ const validateInspectionSchema = z.object({
   notes: z.string().optional().nullable(),
 });
 
-router.patch("/:id/validate", auth(["SUPER_ADMIN", "FLEET_MANAGER", "VEHICLE_MANAGER", "STATION_MANAGER", "DRIVER"]), async (req, res, next) => {
+router.patch("/:id/validate", authPermission("inspections.write"), async (req, res, next) => {
   try {
     const payload = parse(validateInspectionSchema, req.body);
     const existing = await prisma.inspection.findUnique({ where: { id: req.params.id } });
@@ -172,7 +172,7 @@ router.patch("/:id/validate", auth(["SUPER_ADMIN", "FLEET_MANAGER", "VEHICLE_MAN
   } catch (e) { next(e); }
 });
 
-router.delete("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.delete("/:id", authPermission("inspections.delete"), async (req, res, next) => {
   try {
     const existing = await prisma.inspection.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ message: "Inspection not found" });

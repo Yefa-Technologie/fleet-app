@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, supplySchema } from "../validators.js";
 import { buildUserScope } from "../utils/userScope.js";
 
@@ -153,7 +153,7 @@ router.get("/supplies", auth(), async (req, res, next) => {
 // CRÉER UN NOUVEL APPROVISIONNEMENT
 // ============================================
 
-router.post("/supplies", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), async (req, res, next) => {
+router.post("/supplies", authPermission("supplies.write"), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
     console.log("POST /supplies - Création d'un approvisionnement");
@@ -282,7 +282,7 @@ router.post("/supplies", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), async 
 // MODIFIER UN APPROVISIONNEMENT
 // ============================================
 
-router.put("/supplies/:id", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), async (req, res, next) => {
+router.put("/supplies/:id", authPermission("supplies.write"), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
     const { id } = req.params;
@@ -465,7 +465,7 @@ router.put("/supplies/:id", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), asy
 // SUPPRIMER UN APPROVISIONNEMENT
 // ============================================
 
-router.delete("/supplies/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
+router.delete("/supplies/:id", authPermission("supplies.delete"), async (req, res, next) => {
   try {
     const { id } = req.params;
     console.log(`DELETE /supplies/${id} - Suppression d'un approvisionnement`);

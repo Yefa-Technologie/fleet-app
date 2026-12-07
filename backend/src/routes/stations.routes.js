@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, stationSchema, tankSchema } from "../validators.js";
 import { errorHandler } from "../middleware/errors.js";
 import { buildUserScope } from "../utils/userScope.js";
@@ -29,7 +29,7 @@ router.get("/", auth(), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post("/", auth(["SUPER_ADMIN","ADMIN", "FUEL_OPERATOR"]), async (req, res, next) => {
+router.post("/", authPermission("stations.write"), async (req, res, next) => {
   try {
     const data = parse(stationSchema, req.body);
     const station = await prisma.station.create({ data });
@@ -37,7 +37,7 @@ router.post("/", auth(["SUPER_ADMIN","ADMIN", "FUEL_OPERATOR"]), async (req, res
   } catch (e) { next(e); }
 });
 //modifier une station
-router.put("/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
+router.put("/:id", authPermission("stations.write"), async (req, res, next) => {
   try {
     const { id } = req.params;
     const data = parse(stationSchema, req.body); // Valide name, location, address, phone
@@ -51,7 +51,7 @@ router.put("/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
 });
 
 //supprimer une station
-router.delete("/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
+router.delete("/:id", authPermission("stations.delete"), async (req, res, next) => {
   const { id } = req.params;
   try {
     const tanks = await prisma.tank.findMany({ where: { stationId: id } });
@@ -76,7 +76,7 @@ router.delete("/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
 // --- TANKS (CUVES) ---
 
 // Création d'une cuve
-router.post("/:stationId/tanks", auth(["SUPER_ADMIN","ADMIN", "FUEL_OPERATOR"]), async (req, res, next) => {
+router.post("/:stationId/tanks", authPermission("stations.write"), async (req, res, next) => {
   try {
     const { stationId } = req.params;
     
@@ -97,7 +97,7 @@ router.post("/:stationId/tanks", auth(["SUPER_ADMIN","ADMIN", "FUEL_OPERATOR"]),
 });
 
 // Mise à jour d'une cuve
-router.put("/tanks/:id", auth(["SUPER_ADMIN","ADMIN", "FUEL_OPERATOR"]), async (req, res, next) => {
+router.put("/tanks/:id", authPermission("stations.write"), async (req, res, next) => {
   const { id } = req.params;
   try {
     // On valide les données avec le même schéma que la création
@@ -121,7 +121,7 @@ router.put("/tanks/:id", auth(["SUPER_ADMIN","ADMIN", "FUEL_OPERATOR"]), async (
 });
 
 // Suppression d'une cuve
-router.delete("/tanks/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
+router.delete("/tanks/:id", authPermission("stations.delete"), async (req, res, next) => {
   const { id } = req.params;
   try {
     const fuelSupply = await prisma.fuelSupply.findFirst({ where: { tankId: id } });

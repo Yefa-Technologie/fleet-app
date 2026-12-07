@@ -17,6 +17,7 @@ const Inspections = () => import("../pages/Inspections.vue");
 const Reports = () => import("../pages/Reports.vue");
 const Profile = () => import("../pages/Profile.vue");
 const Settings = () => import("../pages/Settings.vue");
+const RolePermissions = () => import("../pages/RolePermissions.vue");
 const AdminUsers = () => import("../pages/AdminUsers.vue");
 const FuelReports = () => import("../pages/FuelReports.vue");
 const ManagementReports = () => import("../pages/ManagementReports.vue");
@@ -44,6 +45,7 @@ const routes = [
   { path: "/reconciliations", component: Reconciliations, name: "Reconciliations", meta: { requiresAuth: true } },
   { path: "/profile", component: Profile, name: "Profile", meta: { requiresAuth: true } },
   { path: "/settings", component: Settings, name: "Settings", meta: { requiresAuth: true } },
+  { path: "/settings/permissions", component: RolePermissions, name: "RolePermissions", meta: { requiresAuth: true } },
   { path: "/admin/users", component: AdminUsers, name: "AdminUsers", meta: { requiresAuth: true } },
   { path: "/unauthorized", component: Unauthorized, name: "Unauthorized", meta: { requiresAuth: true } }
 ];
@@ -74,7 +76,7 @@ router.beforeEach(async (to) => {
     return { name: "Dashboard" };
   }
 
-  if (to.name === "Settings" && authStore.user?.role !== "SUPER_ADMIN") {
+  if (["Settings", "RolePermissions"].includes(to.name) && authStore.user?.role !== "SUPER_ADMIN") {
     return { name: "Unauthorized" };
   }
 

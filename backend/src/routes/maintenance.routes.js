@@ -1,7 +1,7 @@
 // routes/maintenance.js
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, maintenanceSchema } from "../validators.js";
 import { errorHandler } from "../middleware/errors.js";
 import { buildUserScope } from "../utils/userScope.js";
@@ -24,7 +24,7 @@ router.get("/", auth(), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post("/", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.post("/", authPermission("maintenance.write"), async (req, res, next) => {
   try {
     const data = parse(maintenanceSchema, req.body);
     const item = await prisma.maintenance.create({ data });
@@ -32,7 +32,7 @@ router.post("/", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res
   } catch (e) { next(e); }
 });
 
-router.put("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.put("/:id", authPermission("maintenance.write"), async (req, res, next) => {
   try {
     // Le partial() est CRUCIAL ici pour permettre la clôture sans renvoyer tout le schéma
     const data = parse(maintenanceSchema.partial(), req.body);
@@ -44,7 +44,7 @@ router.put("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, r
   } catch (e) { next(e); }
 });
 
-router.delete("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.delete("/:id", authPermission("maintenance.delete"), async (req, res, next) => {
   try {
     await prisma.maintenance.delete({ where: { id: req.params.id } });
     res.status(204).end();

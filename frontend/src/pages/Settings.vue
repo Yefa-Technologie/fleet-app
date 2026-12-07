@@ -7,6 +7,7 @@
         <p class="settings-subtitle">Personnalisez l'identité visuelle et les informations de votre entreprise</p>
       </div>
       <div class="settings-actions">
+        <RouterLink class="btn btn-outline" :to="{ name: 'RolePermissions' }">Rôles et permissions</RouterLink>
         <button class="btn btn-outline" @click="previewSettings" :disabled="!hasChanges">
           <span>👁️</span>
           Aperçu
@@ -244,6 +245,33 @@
       </div>
     </div>
 
+    <section v-if="canResetDatabase" class="form-card database-reset">
+      <h2>Vider la base de données</h2>
+      <p>
+        Cette action supprime définitivement les données de FleetEnergy et les autres comptes.
+        Ton compte <strong>{{ auth.user.email }}</strong> sera conservé.
+      </p>
+      <button v-if="!showDatabaseReset" type="button" class="btn btn-outline" @click="showDatabaseReset = true">
+        Préparer la suppression
+      </button>
+      <form v-else class="database-reset-form" @submit.prevent="resetDatabase">
+        <label for="reset-confirmation">Saisis VIDER LA BASE pour confirmer</label>
+        <input id="reset-confirmation" v-model="resetConfirmation" type="text" autocomplete="off" required />
+        <label for="reset-password">Mot de passe actuel</label>
+        <input id="reset-password" v-model="resetPassword" type="password" autocomplete="current-password" required />
+        <div class="database-reset-actions">
+          <button type="button" class="btn btn-outline" :disabled="resettingDatabase" @click="closeDatabaseReset">
+            Annuler
+          </button>
+          <button type="submit" class="btn database-reset-submit"
+            :disabled="resettingDatabase || resetConfirmation !== 'VIDER LA BASE' || !resetPassword">
+            {{ resettingDatabase ? 'Suppression en cours…' : 'Vider la base' }}
+          </button>
+        </div>
+      </form>
+      <p v-if="databaseResetMessage" role="status">{{ databaseResetMessage }}</p>
+    </section>
+
     <!-- Modal Aperçu -->
     <transition name="modal">
       <div v-if="showPreview" class="modal-overlay" @click.self="showPreview = false">
@@ -285,6 +313,7 @@ import { reactive, ref, computed, onMounted } from "vue";
 import { useCompanyStore } from "../stores/company";
 import { useAuthStore } from "../stores/auth";
 import { useRouter } from "vue-router";
+import api from "../services/api";
 
 const company = useCompanyStore();
 const auth = useAuthStore();
@@ -299,6 +328,39 @@ const logoError = ref(false);
 const selectedLogoFile = ref(null);
 const uploadingLogo = ref(false);
 const errors = reactive({});
+const canResetDatabase = ref(false);
+const showDatabaseReset = ref(false);
+const resetConfirmation = ref("");
+const resetPassword = ref("");
+const resettingDatabase = ref(false);
+const databaseResetMessage = ref("");
+
+const closeDatabaseReset = () => {
+  showDatabaseReset.value = false;
+  resetConfirmation.value = "";
+  resetPassword.value = "";
+  databaseResetMessage.value = "";
+};
+
+const resetDatabase = async () => {
+  if (resettingDatabase.value || resetConfirmation.value !== "VIDER LA BASE" || !resetPassword.value) return;
+  resettingDatabase.value = true;
+  databaseResetMessage.value = "";
+  try {
+    const { data } = await api.post("/company-settings/reset-database", {
+      confirmation: resetConfirmation.value,
+      currentPassword: resetPassword.value,
+    }, { timeout: 45_000 });
+    closeDatabaseReset();
+    databaseResetMessage.value = data.message;
+  } catch (error) {
+    databaseResetMessage.value = error.response?.data?.message ||
+      "Le résultat de la suppression n’a pas pu être confirmé. Vérifie les données avant de réessayer.";
+  } finally {
+    resetPassword.value = "";
+    resettingDatabase.value = false;
+  }
+};
 
 // Formulaire
 const form = reactive({
@@ -458,10 +520,45 @@ onMounted(async () => {
 
   await company.loadFromServer();
   resetForm();
+  try {
+    const { data } = await api.get("/company-settings/role-permissions");
+    canResetDatabase.value = data.canResetDatabase === true;
+  } catch {
+    canResetDatabase.value = false;
+  }
 });
 </script>
 
 <style scoped>
+.database-reset {
+  margin-top: 24px;
+  border: 1px solid #fca5a5;
+}
+
+.database-reset-form {
+  display: grid;
+  gap: 8px;
+  max-width: 440px;
+}
+
+.database-reset-form input {
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.database-reset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.database-reset-submit {
+  background: #b91c1c;
+  color: white;
+}
+
 .settings {
   max-width: 1200px;
   margin: 0 auto;

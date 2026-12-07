@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, dispenseSchema, supplySchema } from "../validators.js";
 import { buildUserScope } from "../utils/userScope.js";
 import { logStockAction } from "./reconciliations.routes.js";
@@ -32,7 +32,7 @@ router.get("/dispenses", auth(), async (req, res, next) => {
 });
 
 // Créer un ravitaillement avec sécurité Odomètre
-router.post("/dispenses", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER","STATION_MANAGER"]), async (req, res, next) => {
+router.post("/dispenses", authPermission("dispenses.write"), async (req, res, next) => {
   try {
     const data = parse(dispenseSchema, req.body);
     
@@ -120,7 +120,7 @@ router.get("/supplies", auth(), async (req, res, next) => {
 });
 
 // Créer un nouvel approvisionnement
-router.post("/supplies", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), async (req, res, next) => {
+router.post("/supplies", authPermission("supplies.write"), async (req, res, next) => {
   try {
     const data = parse(supplySchema, req.body);
     
@@ -191,7 +191,7 @@ router.post("/supplies", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), async 
 });
 
 // Modifier un approvisionnement
-router.put("/supplies/:id", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), async (req, res, next) => {
+router.put("/supplies/:id", authPermission("supplies.write"), async (req, res, next) => {
   try {
     const { id } = req.params;
     const data = parse(supplySchema, req.body);
@@ -278,7 +278,7 @@ router.put("/supplies/:id", auth(["SUPER_ADMIN","ADMIN","STATION_MANAGER"]), asy
 });
 
 // Supprimer un approvisionnement
-router.delete("/supplies/:id", auth(["SUPER_ADMIN","ADMIN"]), async (req, res, next) => {
+router.delete("/supplies/:id", authPermission("supplies.delete"), async (req, res, next) => {
   try {
     const { id } = req.params;
     

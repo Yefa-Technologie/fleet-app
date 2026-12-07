@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, insurerSchema } from "../validators.js";
 import { errorHandler } from "../middleware/errors.js";
 
@@ -49,7 +49,7 @@ router.get("/:id", auth(), async (req, res, next) => {
 });
 
 // POST / - Créer un nouvel assureur
-router.post("/", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.post("/", authPermission("insurance.write"), async (req, res, next) => {
   try {
     console.log("🔄 POST /api/insurers - Données:", req.body);
     
@@ -93,7 +93,7 @@ router.post("/", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) 
 });
 
 // PUT /:id - Mettre à jour un assureur
-router.put("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.put("/:id", authPermission("insurance.write"), async (req, res, next) => {
   try {
     const { id } = req.params;
     console.log(`🔄 PUT /api/insurers/${id} - Données:`, req.body);
@@ -157,7 +157,7 @@ router.put("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next
 });
 
 // DELETE /:id - Supprimer un assureur
-router.delete("/:id", auth(["SUPER_ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.delete("/:id", authPermission("insurance.delete"), async (req, res, next) => {
   try {
     const { id } = req.params;
     console.log(`🔄 DELETE /api/insurers/${id}`);

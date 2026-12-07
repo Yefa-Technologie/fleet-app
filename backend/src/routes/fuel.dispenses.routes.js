@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, dispenseSchema } from "../validators.js";
 import { buildUserScope } from "../utils/userScope.js";
 import { z } from "zod";
@@ -106,7 +106,7 @@ router.get("/", auth(), async (req, res, next) => {
 });
 
 // Créer un ravitaillement avec sécurité Odomètre
-router.post("/", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER","STATION_MANAGER"]), async (req, res, next) => {
+router.post("/", authPermission("dispenses.write"), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
     const data = parseCreateDispense(req.body);
@@ -193,7 +193,7 @@ router.post("/", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER","STATION_MANAGER"]
 
 // AJOUTER CETTE ROUTE POUR LA MISE À JOUR
 // Mettre à jour un ravitaillement
-router.put("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER","STATION_MANAGER"]), async (req, res, next) => {
+router.put("/:id", authPermission("dispenses.write"), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
     const id = req.params.id;
@@ -286,7 +286,7 @@ router.put("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER","STATION_MANAGER
 });
 
 // Supprimer un ravitaillement (si nécessaire)
-router.delete("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.delete("/:id", authPermission("dispenses.delete"), async (req, res, next) => {
   try {
     const id = req.params.id;
     

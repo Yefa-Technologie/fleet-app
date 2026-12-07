@@ -1,8 +1,12 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
+import rateLimit from "express-rate-limit";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { auth } from "../middleware/auth.js";
+import { prisma } from "../prisma.js";
+import { isDeveloperAccount, listRolePermissions, managedRoles, saveRolePermissions } from "../services/role-permissions.js";
 
 const router = Router();
 const __filename = fileURLToPath(import.meta.url);
@@ -12,6 +16,11 @@ const SETTINGS_FILE = path.join(DATA_DIR, "company-settings.json");
 const UPLOADS_DIR = path.resolve(__dirname, "../../uploads/company-logos");
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
 const ALLOWED_LOGO_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp", "avif", "svg"]);
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { message: "Trop de tentatives. Réessayez dans 15 minutes." },
+});
 
 const defaultSettings = {
   name: "FLEETENERGY",
@@ -85,6 +94,97 @@ router.post("/logo", auth(["SUPER_ADMIN"]), async (req, res) => {
     settings: next,
     message: "Logo telecharge avec succes",
   });
+});
+
+router.get("/role-permissions", auth(["SUPER_ADMIN"]), async (req, res, next) => {
+  if (req.user.role !== "SUPER_ADMIN") return res.sendStatus(403);
+  try {
+    res.json({
+      roles: managedRoles,
+      permissions: await listRolePermissions(),
+      canResetDatabase: isDeveloperAccount(req.user),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/role-permissions", auth(["SUPER_ADMIN"]), async (req, res, next) => {
+  if (req.user.role !== "SUPER_ADMIN") return res.sendStatus(403);
+  try {
+    if (!(await saveRolePermissions(req.body?.permissions))) {
+      return res.status(400).json({ message: "La matrice des permissions est invalide." });
+    }
+    return res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post("/reset-database", auth(["SUPER_ADMIN"]), resetLimiter, async (req, res) => {
+  if (!isDeveloperAccount(req.user)) {
+    return res.status(403).json({ message: "Cette opération est réservée au compte développeur." });
+  }
+  const { confirmation, currentPassword } = req.body || {};
+  if (confirmation !== "VIDER LA BASE" || typeof currentPassword !== "string" || !currentPassword) {
+    return res.status(400).json({ message: "Saisissez la phrase de confirmation et votre mot de passe actuel." });
+  }
+
+  try {
+    const { userId } = req.user;
+    const account = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, password: true, role: true, isActive: true },
+    });
+    if (!isDeveloperAccount(account) || !account.isActive) {
+      return res.status(403).json({ message: "Cette opération est réservée au compte développeur." });
+    }
+    if (!(await bcrypt.compare(currentPassword, account.password))) {
+      return res.status(403).json({ message: "Mot de passe actuel incorrect." });
+    }
+
+    const completed = await prisma.$transaction(async (tx) => {
+      // Prevent concurrent writes while the related tables are cleared.
+      await tx.$executeRaw`
+        LOCK TABLE "User", "LoginHistory", "PasswordResetToken", "Driver", "Vehicle",
+          "UserVehicleAssignment", "VehicleAssignment", "Station", "Tank", "FuelSupply",
+          "FuelDispense", "Maintenance", "Insurer", "InsurancePolicy", "Inspection",
+          "StockReconciliation", "StockAuditLog" IN SHARE ROW EXCLUSIVE MODE
+      `;
+      const verified = await tx.user.updateMany({
+        where: { id: userId, password: account.password, role: "SUPER_ADMIN", isActive: true },
+        data: { assignedStationId: null, assignedVehicleId: null },
+      });
+      if (verified.count !== 1) return false;
+
+      await tx.loginHistory.deleteMany();
+      await tx.passwordResetToken.deleteMany();
+      await tx.stockAuditLog.deleteMany();
+      await tx.stockReconciliation.deleteMany();
+      await tx.userVehicleAssignment.deleteMany();
+      await tx.vehicleAssignment.deleteMany();
+      await tx.fuelDispense.deleteMany();
+      await tx.fuelSupply.deleteMany();
+      await tx.maintenance.deleteMany();
+      await tx.insurancePolicy.deleteMany();
+      await tx.inspection.deleteMany();
+      await tx.user.deleteMany({ where: { id: { not: userId } } });
+      await tx.driver.deleteMany();
+      await tx.vehicle.deleteMany();
+      await tx.insurer.deleteMany();
+      await tx.tank.deleteMany();
+      await tx.station.deleteMany();
+      return true;
+    }, { timeout: 25_000 });
+
+    if (!completed) {
+      return res.status(409).json({ message: "Votre compte a changé. Reconnectez-vous et réessayez." });
+    }
+    return res.json({ success: true, message: "La base a été vidée. Votre compte a été conservé." });
+  } catch (error) {
+    console.error("Fleet database reset failed", error.code || error.name);
+    return res.status(500).json({ message: "La suppression n’a pas pu être terminée." });
+  }
 });
 
 export default router;

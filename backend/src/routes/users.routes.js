@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../prisma.js";
 import { auth } from "../middleware/auth.js";
+import { isDeveloperAccount, isDeveloperUserId } from "../services/role-permissions.js";
 import { asStationPermissions, extractAssignedStationIds } from "../utils/userScope.js";
 
 const router = Router();
@@ -258,6 +259,9 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
   try {
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
     const id = req.params.id;
+    if (isDeveloperUserId(id) && !isDeveloperAccount(req.user)) {
+      return res.status(403).json({ message: "Le compte développeur est protégé." });
+    }
     const {
       name,
       email,
@@ -294,6 +298,9 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
       ? normalizeAdditionalRoles(roles, effectiveRole)
       : normalizeAdditionalRoles(current.roles || [], effectiveRole);
     const nextIsActive = isActive !== undefined ? Boolean(isActive) : current.isActive !== false;
+    if (isDeveloperUserId(id) && (effectiveRole !== "SUPER_ADMIN" || !nextIsActive)) {
+      return res.status(400).json({ message: "Le compte développeur doit rester actif et super administrateur." });
+    }
     const nextAssignedVehicleId = assignedVehicleId !== undefined ? assignedVehicleId : current.assignedVehicleId;
     if (!nextIsActive && effectiveRole === "DRIVER" && nextAssignedVehicleId) {
       return res.status(400).json({
@@ -380,6 +387,9 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
 
 router.delete("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
   try {
+    if (isDeveloperUserId(req.params.id)) {
+      return res.status(403).json({ message: "Le compte développeur est protégé." });
+    }
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
     if (isFleetManager) {
       const current = await prisma.user.findUnique({ where: { id: req.params.id } });

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { parse, vehicleSchema } from "../validators.js";
 import { errorHandler } from "../middleware/errors.js";
 import { buildUserScope } from "../utils/userScope.js";
@@ -67,7 +67,7 @@ router.get("/:id/driver-history", auth(), async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-router.post("/", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.post("/", authPermission("vehicles.write"), async (req, res, next) => {
   try {
     const data = parse(vehicleSchema, req.body);
     const item = await prisma.vehicle.create({ data });
@@ -75,7 +75,7 @@ router.post("/", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res
   } catch (e) { next(e); }
 });
 
-router.put("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.put("/:id", authPermission("vehicles.write"), async (req, res, next) => {
   try {
     const data = parse(vehicleSchema.partial(), req.body);
     const item = await prisma.vehicle.update({ where: { id: req.params.id }, data });
@@ -83,7 +83,7 @@ router.put("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, r
   } catch (e) { next(e); }
 });
 
-router.delete("/:id", auth(["SUPER_ADMIN","ADMIN", "FLEET_MANAGER"]), async (req, res, next) => {
+router.delete("/:id", authPermission("vehicles.delete"), async (req, res, next) => {
   try {
     await prisma.vehicle.delete({ where: { id: req.params.id } });
     res.status(204).end();

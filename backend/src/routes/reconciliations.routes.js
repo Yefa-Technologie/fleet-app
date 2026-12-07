@@ -1,12 +1,10 @@
 import { Router } from "express";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { authPermission } from "../middleware/auth.js";
 import { buildUserScope } from "../utils/userScope.js";
 
 const router = Router();
 
-const ADMIN_ROLES  = ["SUPER_ADMIN", "ADMIN", "FLEET_MANAGER"];
-const MANAGE_ROLES = ["SUPER_ADMIN", "ADMIN", "FLEET_MANAGER", "STATION_MANAGER", "FUEL_MANAGER"];
 
 // ─── Utilitaire : scope stations de l'utilisateur ───────────────────────────
 async function getStationScope(user) {
@@ -43,7 +41,7 @@ export async function logStockAction({ tankId, stationId, action, userId, userNa
 // ══════════════════════════════════════════════════════════════════════════════
 // GET /api/reconciliations - liste des rapprochements
 // ══════════════════════════════════════════════════════════════════════════════
-router.get("/", auth(MANAGE_ROLES), async (req, res, next) => {
+router.get("/", authPermission("reconciliations.read"), async (req, res, next) => {
   try {
     const stationIds = await getStationScope(req.user);
     const { stationId, tankId, status, startDate, endDate, page = 1, limit = 50 } = req.query;
@@ -86,7 +84,7 @@ router.get("/", auth(MANAGE_ROLES), async (req, res, next) => {
 // ══════════════════════════════════════════════════════════════════════════════
 // GET /api/reconciliations/audit - journal des opérations stock
 // ══════════════════════════════════════════════════════════════════════════════
-router.get("/audit", auth(MANAGE_ROLES), async (req, res, next) => {
+router.get("/audit", authPermission("reconciliations.read"), async (req, res, next) => {
   try {
     const stationIds = await getStationScope(req.user);
     const { stationId, tankId, action, userId, startDate, endDate, page = 1, limit = 100 } = req.query;
@@ -129,7 +127,7 @@ router.get("/audit", auth(MANAGE_ROLES), async (req, res, next) => {
 // ══════════════════════════════════════════════════════════════════════════════
 // POST /api/reconciliations - créer un rapprochement
 // ══════════════════════════════════════════════════════════════════════════════
-router.post("/", auth(MANAGE_ROLES), async (req, res, next) => {
+router.post("/", authPermission("reconciliations.write"), async (req, res, next) => {
   try {
     const { tankId, physicalL, reason, notes } = req.body;
 
@@ -207,7 +205,7 @@ router.post("/", auth(MANAGE_ROLES), async (req, res, next) => {
 // ══════════════════════════════════════════════════════════════════════════════
 // PUT /api/reconciliations/:id/validate - valider ou rejeter
 // ══════════════════════════════════════════════════════════════════════════════
-router.put("/:id/validate", auth(ADMIN_ROLES), async (req, res, next) => {
+router.put("/:id/validate", authPermission("reconciliations.validate"), async (req, res, next) => {
   try {
     const { id } = req.params;
     const { action, notes } = req.body; // action: "VALIDATED" | "REJECTED"
@@ -296,7 +294,7 @@ router.put("/:id/validate", auth(ADMIN_ROLES), async (req, res, next) => {
 // ══════════════════════════════════════════════════════════════════════════════
 // DELETE /api/reconciliations/:id - supprimer (PENDING uniquement)
 // ══════════════════════════════════════════════════════════════════════════════
-router.delete("/:id", auth(ADMIN_ROLES), async (req, res, next) => {
+router.delete("/:id", authPermission("reconciliations.validate"), async (req, res, next) => {
   try {
     const { id } = req.params;
     const recon = await prisma.stockReconciliation.findUnique({ where: { id } });
