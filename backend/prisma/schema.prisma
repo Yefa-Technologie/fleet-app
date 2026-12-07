@@ -90,6 +90,7 @@ model Vehicle {
   model             String?
   fuelType          FuelType
   category          VehicleCategory?
+  consumptionNormL100km Float?
   odometerKm        Int                 @default(0)
   status            VehicleStatus       @default(EN_SERVICE)
   createdAt         DateTime            @default(now())

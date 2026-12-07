@@ -88,6 +88,7 @@ const DriverReportsScreen = () => {
   const { user, refreshTick } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
   const [dispenses, setDispenses] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
   const [insurances, setInsurances] = useState([]);
   const [inspections, setInspections] = useState([]);
   const [maintenances, setMaintenances] = useState([]);
@@ -139,25 +140,21 @@ const DriverReportsScreen = () => {
     return values.reduce((sum, v) => sum + v, 0) / values.length;
   }, [vehicleDispenses]);
 
-  // Catégorie et norme du véhicule assigné (tirées des données de ravitaillement)
-  const vehicleCategory = useMemo(() => {
-    const first = vehicleDispenses.find((d) => d.vehicle?.category);
-    return first?.vehicle?.category || user?.assignedVehicle?.category || null;
-  }, [vehicleDispenses, user]);
-
-  const categoryNorm = useMemo(
-    () => (vehicleCategory ? (CATEGORY_NORMS[vehicleCategory] ?? DEFAULT_NORM) : DEFAULT_NORM),
-    [vehicleCategory]
-  );
+  const vehicle = vehicles.find((entry) => String(entry.id) === assignedVehicleId)
+    ?? vehicleDispenses.find((dispense) => dispense.vehicle)?.vehicle
+    ?? user?.assignedVehicle;
+  const vehicleCategory = vehicle?.category;
+  const customNorm = vehicle?.consumptionNormL100km;
+  const consumptionNorm = customNorm ?? CATEGORY_NORMS[vehicleCategory] ?? DEFAULT_NORM;
 
   const consumptionState = useMemo(() => {
     if (avgConsumption <= 0) return { label: "Non disponible", color: "#64748b", ecartPct: null };
-    const ecartPct = ((avgConsumption - categoryNorm) / categoryNorm) * 100;
+    const ecartPct = ((avgConsumption - consumptionNorm) / consumptionNorm) * 100;
     if (ecartPct > 25)  return { label: "Critique",   color: "#dc2626", ecartPct };
     if (ecartPct > 10)  return { label: "Attention",  color: "#f59e0b", ecartPct };
     if (ecartPct < -10) return { label: "Économique", color: "#0891b2", ecartPct };
     return               { label: "Normal",      color: "#16a34a", ecartPct };
-  }, [avgConsumption, categoryNorm]);
+  }, [avgConsumption, consumptionNorm]);
 
   const latestInsurance = useMemo(
     () =>
@@ -206,22 +203,24 @@ const DriverReportsScreen = () => {
   const load = async () => {
     setRefreshing(true);
     try {
-      const [d, i, insp, m] = await Promise.all([
+      const [d, i, insp, m, v] = await Promise.all([
         driverApi.dispenses(),
         driverApi.insurances(),
         driverApi.inspections(),
         driverApi.maintenances(),
+        driverApi.vehicles().catch(() => null),
       ]);
       setDispenses(d.data || []);
       setInsurances(i.data || []);
       setInspections(insp.data || []);
       setMaintenances(m.data || []);
+      if (v) setVehicles(v.data || []);
     } finally {
       setRefreshing(false);
     }
   };
 
-  useEffect(() => { load(); }, [refreshTick]);
+  useEffect(() => { load(); }, [refreshTick, assignedVehicleId]);
 
   return (
     <Screen scroll refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#1d4ed8" />}>
@@ -285,8 +284,8 @@ const DriverReportsScreen = () => {
             </Text>
           </View>
           <View style={styles.consoRow}>
-            <Text style={styles.consoKey}>Norme calibre</Text>
-            <Text style={[styles.consoVal, { color: "#1d4ed8" }]}>{categoryNorm} L/100km</Text>
+            <Text style={styles.consoKey}>{customNorm != null ? "Norme du véhicule" : "Norme standard"}</Text>
+            <Text style={[styles.consoVal, { color: "#1d4ed8" }]}>{consumptionNorm} L/100 km</Text>
           </View>
           {consumptionState.ecartPct !== null && (
             <View style={styles.consoRow}>

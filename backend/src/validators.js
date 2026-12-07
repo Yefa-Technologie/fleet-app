@@ -14,6 +14,7 @@ export const vehicleSchema = z.object({
   status: z.enum(["EN_SERVICE", "EN_REPARATION", "HORS_SERVICE"]).optional().default("EN_SERVICE"),
   // Catégorie véhicule pour calcul norme de consommation
   category: z.enum(["CITADINE", "BERLINE_SUV", "PICKUP_4X4", "PETIT_CAMION", "POIDS_LOURD", "GROS_PORTEUR"]).optional().nullable(),
+  consumptionNormL100km: z.number().finite().positive("La norme doit être supérieure à 0 L/100 km.").nullable().optional(),
 });
 
 // ================= DRIVER =================

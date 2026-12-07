@@ -96,7 +96,7 @@
 
       <!-- Norme comparatif -->
       <div class="filter-group" v-if="activeCategory === 'audit' && activeSub === 'anomalies'">
-        <label>Norme L/100km</label>
+        <label>Norme de secours (L/100 km)</label>
         <input type="number" v-model.number="anomalyNorm" step="0.5" min="1" @change="fetchData" style="width:90px" />
       </div>
       <div class="filter-group" v-if="activeCategory === 'audit' && activeSub === 'anomalies'">
@@ -429,12 +429,12 @@
             <span v-for="(norm, key) in CATEGORY_NORMS" :key="key" class="anomaly-norm-chip">
               {{ CATEGORY_LABELS[key] }} : <strong>{{ norm }} L/100</strong>
             </span>
-            <span class="anomaly-norm-chip anomaly-norm-default">Sans catégorie : <strong>{{ data.anomalies.normL100km }} L/100</strong></span>
+            <span class="anomaly-norm-chip anomaly-norm-default">Secours <strong>{{ data.anomalies.normL100km }} L/100</strong></span>
           </div>
 
           <div class="table-wrapper">
             <table class="data-table">
-              <thead><tr><th>Véhicule</th><th>Catégorie</th><th>Volume (L)</th><th>Km parcourus</th><th>Consomm. réelle</th><th>Norme calibre</th><th>Écart %</th><th>Pleins</th><th>Sévérité</th></tr></thead>
+              <thead><tr><th>Véhicule</th><th>Catégorie</th><th>Volume (L)</th><th>Km parcourus</th><th>Consomm. réelle</th><th>Norme appliquée</th><th>Écart %</th><th>Pleins</th><th>Sévérité</th></tr></thead>
               <tbody>
                 <tr v-for="r in data.anomalies.anomalies" :key="r.plate" :class="['row-anomaly-' + r.severity]">
                   <td><strong>{{ r.plate }}</strong><br/><small>{{ r.vehicleLabel }}</small></td>
@@ -442,7 +442,7 @@
                   <td>{{ fmt(r.totalL) }}</td>
                   <td>{{ fmt(r.kmDriven) }}</td>
                   <td>{{ r.actualRate }} L/100km</td>
-                  <td><strong>{{ r.normRate }} L/100km</strong></td>
+                  <td><strong>{{ r.normRate }} L/100 km</strong><small v-if="r.consumptionNormL100km != null"> (véhicule)</small></td>
                   <td><strong :class="r.ecartPct > 0 ? 'text-red' : 'text-green'">{{ r.ecartPct > 0 ? '+' : '' }}{{ r.ecartPct }}%</strong></td>
                   <td>{{ r.fillCount }}</td>
                   <td><span class="urgency-badge" :class="r.severity === 'critical' ? 'urgency-overdue' : 'urgency-soon'">{{ r.severity === 'critical' ? 'Critique' : 'Attention' }}</span></td>

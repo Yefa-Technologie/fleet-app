@@ -43,7 +43,7 @@
         />
       </div>
       <div class="filter-group" v-if="activeTab === 'comparison'">
-        <label for="norm">Norme (L/100km)</label>
+        <label for="norm">Norme de secours (L/100 km)</label>
         <input
           id="norm"
           type="number"
@@ -51,7 +51,7 @@
           min="1"
           max="50"
           step="0.5"
-          aria-label="Norme de consommation"
+          aria-label="Norme de consommation de secours"
         />
       </div>
       <button class="btn-primary" @click="loadReportWithRetry" :disabled="loading">
@@ -396,7 +396,7 @@
       </div>
 
       <div class="norm-info">
-        <strong>Normes de consommation par catégorie</strong> - les véhicules sans catégorie utilisent <strong>{{ comparisonData.normL100km }} L/100km</strong>
+        La norme propre au véhicule est prioritaire sur celle de sa catégorie. Sans ces deux valeurs, le rapport utilise <strong>{{ comparisonData.normL100km }} L/100 km</strong>.
         <div class="category-norms-grid">
           <span v-for="(norm, key) in CATEGORY_NORMS" :key="key" class="category-norm-chip">
             <span class="category-norm-label">{{ CATEGORY_LABELS[key] }}</span>
@@ -431,7 +431,7 @@
                 <span v-if="v.category" class="category-badge">{{ CATEGORY_LABELS[v.category] }}</span>
                 <span v-else class="no-category">-</span>
               </td>
-              <td class="num"><strong>{{ v.normRate }}</strong></td>
+              <td class="num"><strong>{{ v.normRate }}</strong><small v-if="v.consumptionNormL100km != null"> (véhicule)</small></td>
               <td class="num">{{ v.kmDriven > 0 ? v.kmDriven.toLocaleString('fr-FR') : '-' }}</td>
               <td class="num">{{ fmt(v.totalL) }}</td>
               <td class="num">{{ v.normL !== null && v.normL !== undefined ? fmt(v.normL) : '-' }}</td>
@@ -821,10 +821,10 @@ function exportCSV() {
   } else if (activeTab.value === 'comparison' && comparisonData.value) {
     filename = `comparatif_vs_norme_${startDate.value}_${endDate.value}.csv`;
     rows = [
-      ['Véhicule', 'Type', 'Km parcourus', 'Volume réel (L)', 'Volume norme (L)', 'Écart (L)', 'Écart (%)', 'Statut'],
+      ['Véhicule', 'Type', 'Km parcourus', 'Volume réel (L)', 'Norme appliquée (L/100 km)', 'Volume norme (L)', 'Écart (L)', 'Écart (%)', 'Statut'],
       ...comparisonData.value.vehicles.map(v => [
         v.plate, v.fuelType, v.kmDriven, v.totalL,
-        v.normL ?? '', v.excessL ?? '', v.ecartPct ?? '', statusLabel(v.status),
+        v.normRate, v.normL ?? '', v.excessL ?? '', v.ecartPct ?? '', statusLabel(v.status),
       ]),
     ];
   }
@@ -1004,17 +1004,18 @@ async function exportPDF() {
       const s = comparisonData.value.summary;
       autoTable(doc, {
         startY,
-        head: [['Norme appliquée', 'Total véhicules', 'Critiques (>25%)', 'Attention (10-25%)', 'Normaux', 'Économiques']],
+        head: [['Norme de secours', 'Total véhicules', 'Critiques (>25%)', 'Attention (10-25%)', 'Normaux', 'Économiques']],
         body: [[comparisonData.value.normL100km + ' L/100km', s.total ?? (s.critiques + s.attentions + s.normaux + s.economies), s.critiques, s.attentions, s.normaux, s.economies]],
         styles: { fontSize: 9 }, headStyles, margin,
       });
       autoTable(doc, {
         startY: doc.lastAutoTable.finalY + 10,
-        head: [['Véhicule', 'Type', 'Km', 'Vol. réel (L)', 'Vol. norme (L)', 'Écart (L)', 'Écart (%)', 'Statut']],
+        head: [['Véhicule', 'Type', 'Km', 'Vol. réel (L)', 'Norme (L/100 km)', 'Vol. norme (L)', 'Écart (L)', 'Écart (%)', 'Statut']],
         body: comparisonData.value.vehicles.map(v => [
           v.plate, v.fuelType,
           v.kmDriven > 0 ? v.kmDriven.toLocaleString('fr-FR') : '-',
           fmt(v.totalL),
+          v.normRate,
           v.normL != null ? fmt(v.normL) : '-',
           formatExcess(v.excessL),
           formatEcartPct(v.ecartPct),
@@ -1022,7 +1023,7 @@ async function exportPDF() {
         ]),
         styles: { fontSize: 8 }, headStyles, margin,
         didParseCell(data) {
-          if (data.section === 'body' && data.column.index === 7) {
+          if (data.section === 'body' && data.column.index === 8) {
             const s = data.cell.raw;
             if (s === 'Critique')   data.cell.styles.textColor = [185, 28, 28];
             else if (s === 'Attention') data.cell.styles.textColor = [146, 64, 14];

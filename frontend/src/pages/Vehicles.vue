@@ -112,6 +112,19 @@
             <option value="GROS_PORTEUR">Gros porteur 40t (38 L/100km)</option>
           </select>
         </div>
+        <div class="input-group">
+          <label for="vehicle-consumption-norm">Norme propre (L/100 km)</label>
+          <input
+            id="vehicle-consumption-norm"
+            v-model.number="form.consumptionNormL100km"
+            type="number"
+            min="0"
+            step="any"
+            placeholder="Norme standard"
+            aria-describedby="vehicle-consumption-help"
+          />
+          <small id="vehicle-consumption-help" class="muted">Laisser vide pour utiliser la norme standard.</small>
+        </div>
         <div class="input-group mini">
           <label>Km</label>
           <input type="number" v-model.number="form.odometerKm" />
@@ -146,6 +159,7 @@
               <th>Marque/Model</th>
               <th>Carburant</th>
               <th>Catégorie</th>
+              <th>Norme propre</th>
               <th>Mise en circulation</th>
               <th>Kilométrage</th>
               <th>Statut</th>
@@ -161,6 +175,8 @@
               <td>{{ v.make }} {{ v.model }}</td>
               <td><span :class="['pill-fuel', v.fuelType.toLowerCase()]">{{ v.fuelType }}</span></td>
               <td><span v-if="v.category" class="pill-category">{{ CATEGORY_LABELS[v.category] }}</span><span v-else class="muted">-</span></td>
+              <td v-if="v.consumptionNormL100km != null">{{ v.consumptionNormL100km.toLocaleString("fr-FR") }} L/100 km</td>
+              <td v-else class="muted">Standard</td>
               <td>{{ formatDate(v.commissioningDate) }}</td>
               <td class="km-cell">{{ v.odometerKm.toLocaleString() }} km</td>
               <td>
@@ -264,12 +280,18 @@ const initialForm = {
   commissioningDate: "",
   fuelType: "DIESEL",
   category: null,
+  consumptionNormL100km: null,
   chassisNumber: "",
   odometerKm: 0,
   status: "EN_SERVICE"
 };
 
 const form = ref({ ...initialForm });
+const vehiclePayload = () => ({
+  ...form.value,
+  commissioningDate: toIsoDateOrNull(form.value.commissioningDate),
+  consumptionNormL100km: form.value.consumptionNormL100km === "" ? null : form.value.consumptionNormL100km,
+});
 
 async function load() {
   try {
@@ -293,10 +315,7 @@ async function load() {
 async function create() {
   error.value = "";
   try {
-    await api.post("/vehicles", {
-      ...form.value,
-      commissioningDate: toIsoDateOrNull(form.value.commissioningDate),
-    });
+    await api.post("/vehicles", vehiclePayload());
     form.value = { ...initialForm };
     await load();
   } catch (e) {
@@ -322,14 +341,11 @@ function cancelEdit() {
 async function update() {
   error.value = "";
   try {
-    await api.put(`/vehicles/${editingId.value}`, {
-      ...form.value,
-      commissioningDate: toIsoDateOrNull(form.value.commissioningDate),
-    });
+    await api.put(`/vehicles/${editingId.value}`, vehiclePayload());
     cancelEdit();
     await load();
   } catch (e) {
-    error.value = "Erreur lors de la mise à jour";
+    error.value = e.response?.data?.issues?.[0]?.message || e.response?.data?.message || "Erreur lors de la mise à jour";
   }
 }
 

@@ -2,20 +2,11 @@ import { Router } from "express";
 import { prisma } from "../prisma.js";
 import { auth } from "../middleware/auth.js";
 import { buildUserScope } from "../utils/userScope.js";
+import { CATEGORY_NORMS, getFallbackConsumptionNorm, getVehicleConsumptionNorm } from "../utils/consumptionNorm.js";
 
 const router = Router();
 const ADMIN_ROLES  = ["SUPER_ADMIN", "ADMIN", "FLEET_MANAGER"];
 const ALL_ROLES    = ["SUPER_ADMIN", "ADMIN", "FLEET_MANAGER", "STATION_MANAGER"];
-
-// Normes de consommation standard par catégorie (L/100km)
-const CATEGORY_NORMS = {
-  CITADINE:     7,
-  BERLINE_SUV:  10,
-  PICKUP_4X4:   12,
-  PETIT_CAMION: 18,
-  POIDS_LOURD:  28,
-  GROS_PORTEUR: 38,
-};
 
 function getDateRange(req) {
   const startDate = req.query.startDate ? new Date(req.query.startDate) : new Date(new Date().getFullYear(), 0, 1);
@@ -442,7 +433,7 @@ router.get("/audit/anomalies", auth(ALL_ROLES), async (req, res, next) => {
   try {
     const { startDate, endDate } = getDateRange(req);
     const stationIds   = await getStationScope(req.user);
-    const normL100km   = parseFloat(req.query.norm)      || 12;
+    const normL100km   = getFallbackConsumptionNorm(req.query.norm);
     const thresholdPct = parseFloat(req.query.threshold) || 10;
 
     const where = { dispensedAt: { gte: startDate, lte: endDate }, vehicleId: { not: null } };
@@ -451,7 +442,7 @@ router.get("/audit/anomalies", auth(ALL_ROLES), async (req, res, next) => {
     const dispenses = await prisma.fuelDispense.findMany({
       where,
       include: {
-        vehicle: { select: { id: true, plate: true, make: true, model: true, category: true } },
+        vehicle: { select: { id: true, plate: true, make: true, model: true, category: true, consumptionNormL100km: true } },
         driver:  { select: { id: true, fullName: true } },
         station: { select: { id: true, name: true } },
       },
@@ -466,6 +457,7 @@ router.get("/audit/anomalies", auth(ALL_ROLES), async (req, res, next) => {
           vehicleId: vid, plate: d.vehicle?.plate || vid,
           make: d.vehicle?.make || "", model: d.vehicle?.model || "",
           category: d.vehicle?.category || null,
+          consumptionNormL100km: d.vehicle?.consumptionNormL100km ?? null,
           totalL: 0, count: 0,
           odometerFirst: d.odometerKm || 0, odometerLast: d.odometerKm || 0,
         };
@@ -480,7 +472,7 @@ router.get("/audit/anomalies", auth(ALL_ROLES), async (req, res, next) => {
     for (const v of Object.values(vehicleMap)) {
       const kmDriven = v.odometerLast - v.odometerFirst;
       if (kmDriven <= 0) continue;
-      const vehicleNorm = v.category ? (CATEGORY_NORMS[v.category] ?? normL100km) : normL100km;
+      const vehicleNorm = getVehicleConsumptionNorm(v, normL100km);
       const actualRate = (v.totalL / kmDriven) * 100;
       const normL      = (vehicleNorm / 100) * kmDriven;
       const ecartPct   = normL > 0 ? ((v.totalL - normL) / normL) * 100 : null;
@@ -488,6 +480,7 @@ router.get("/audit/anomalies", auth(ALL_ROLES), async (req, res, next) => {
         anomalies.push({
           plate: v.plate, vehicleLabel: `${v.make} ${v.model}`.trim(),
           category: v.category,
+          consumptionNormL100km: v.consumptionNormL100km,
           totalL: v.totalL, kmDriven,
           actualRate: Math.round(actualRate * 100) / 100,
           normRate: vehicleNorm,
