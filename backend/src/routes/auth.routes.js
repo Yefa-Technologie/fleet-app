@@ -6,7 +6,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { prisma } from '../prisma.js';
-import { auth } from '../middleware/auth.js';
+import { auth, authPermission } from '../middleware/auth.js';
 import { extractAssignedStationIds } from '../utils/userScope.js';
 
 const router = express.Router();
@@ -675,7 +675,7 @@ router.get('/me/login-history', auth(), async (req, res) => {
 });
 
 // Utilisateurs connectés récemment (approximation "en ligne")
-router.get('/connected-users', auth(['SUPER_ADMIN', 'FLEET_MANAGER']), async (req, res) => {
+router.get('/connected-users', authPermission('system.users'), async (req, res) => {
   try {
     if (!prisma?.loginHistory?.findMany) {
       return res.json({ success: true, windowMinutes: 30, onlineCount: 0, totalUsers: 0, items: [] });

@@ -1,13 +1,16 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../prisma.js";
-import { auth } from "../middleware/auth.js";
+import { authPermission } from "../middleware/auth.js";
 import { isDeveloperAccount, isDeveloperUserId } from "../services/role-permissions.js";
 import { asStationPermissions, extractAssignedStationIds } from "../utils/userScope.js";
 
 const router = Router();
 
-const MANAGE_ROLES = ["SUPER_ADMIN", "FLEET_MANAGER"];
+const protectedRole = (role, additionalRoles) => role === "SUPER_ADMIN" || additionalRoles.includes("SUPER_ADMIN");
+const editableUserWhere = (id, actor) => isDeveloperAccount(actor)
+  ? { id }
+  : { id, role: { not: "SUPER_ADMIN" }, NOT: { roles: { has: "SUPER_ADMIN" } } };
 const USER_ROLE_VALUES = ["SUPER_ADMIN", "FLEET_MANAGER", "FUEL_MANAGER", "STATION_MANAGER", "VEHICLE_MANAGER", "DRIVER", "VIEWER"];
 const normalizeLicenseNo = (value) => String(value || "").trim().toUpperCase();
 const normalizeRole = (value, fallback = "VIEWER") => {
@@ -110,7 +113,7 @@ const sanitizeUser = (u) => {
   };
 };
 
-router.get("/", auth(MANAGE_ROLES), async (_req, res, next) => {
+router.get("/", authPermission("system.users"), async (_req, res, next) => {
   try {
     const isFleetManager = _req.user?.role === "FLEET_MANAGER";
     const users = await prisma.user.findMany({
@@ -127,7 +130,7 @@ router.get("/", auth(MANAGE_ROLES), async (_req, res, next) => {
   }
 });
 
-router.get("/:id/vehicle-history", auth(MANAGE_ROLES), async (req, res, next) => {
+router.get("/:id/vehicle-history", authPermission("system.users"), async (req, res, next) => {
   try {
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
     const user = await prisma.user.findUnique({
@@ -153,7 +156,7 @@ router.get("/:id/vehicle-history", auth(MANAGE_ROLES), async (req, res, next) =>
   }
 });
 
-router.post("/", auth(MANAGE_ROLES), async (req, res, next) => {
+router.post("/", authPermission("system.users"), async (req, res, next) => {
   try {
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
     const {
@@ -184,6 +187,9 @@ router.post("/", auth(MANAGE_ROLES), async (req, res, next) => {
       return res.status(403).json({ message: "Seul SUPER_ADMIN peut attribuer plusieurs rôles." });
     }
     const effectiveRoles = isSuperAdmin ? normalizeAdditionalRoles(roles, effectiveRole) : [];
+    if (protectedRole(effectiveRole, effectiveRoles) && !isDeveloperAccount(req.user)) {
+      return res.status(403).json({ message: "Seul le compte développeur peut attribuer le rôle Super administrateur." });
+    }
     const effectiveIsActive = Boolean(isActive);
     if (!effectiveIsActive && effectiveRole === "DRIVER" && assignedVehicleId) {
       return res.status(400).json({
@@ -255,7 +261,7 @@ router.post("/", auth(MANAGE_ROLES), async (req, res, next) => {
   }
 });
 
-router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
+router.put("/:id", authPermission("system.users"), async (req, res, next) => {
   try {
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
     const id = req.params.id;
@@ -278,6 +284,9 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
 
     const current = await prisma.user.findUnique({ where: { id } });
     if (!current) return res.status(404).json({ message: "Utilisateur introuvable" });
+    if (protectedRole(current.role, current.roles || []) && !isDeveloperAccount(req.user)) {
+      return res.status(403).json({ message: "Seul le compte développeur peut modifier un Super administrateur." });
+    }
 
     const currentAllRoles = Array.from(new Set([current.role, ...(current.roles || [])].filter(Boolean)));
     if (isFleetManager && !currentAllRoles.includes("DRIVER")) {
@@ -297,6 +306,9 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
     const nextRoles = roles !== undefined
       ? normalizeAdditionalRoles(roles, effectiveRole)
       : normalizeAdditionalRoles(current.roles || [], effectiveRole);
+    if (protectedRole(effectiveRole, nextRoles) && !isDeveloperAccount(req.user)) {
+      return res.status(403).json({ message: "Seul le compte développeur peut attribuer le rôle Super administrateur." });
+    }
     const nextIsActive = isActive !== undefined ? Boolean(isActive) : current.isActive !== false;
     if (isDeveloperUserId(id) && (effectiveRole !== "SUPER_ADMIN" || !nextIsActive)) {
       return res.status(400).json({ message: "Le compte développeur doit rester actif et super administrateur." });
@@ -358,7 +370,7 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
 
     const user = await prisma.$transaction(async (tx) => {
       const updated = await tx.user.update({
-        where: { id },
+        where: editableUserWhere(id, req.user),
         data,
         include: {
           assignedVehicle: { select: { id: true, plate: true, model: true } },
@@ -385,15 +397,18 @@ router.put("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
   }
 });
 
-router.delete("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
+router.delete("/:id", authPermission("system.users"), async (req, res, next) => {
   try {
     if (isDeveloperUserId(req.params.id)) {
       return res.status(403).json({ message: "Le compte développeur est protégé." });
     }
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
+    const current = await prisma.user.findUnique({ where: { id: req.params.id }, select: { role: true, roles: true } });
+    if (!current) return res.status(404).json({ message: "Utilisateur introuvable" });
+    if (protectedRole(current.role, current.roles || []) && !isDeveloperAccount(req.user)) {
+      return res.status(403).json({ message: "Seul le compte développeur peut supprimer un Super administrateur." });
+    }
     if (isFleetManager) {
-      const current = await prisma.user.findUnique({ where: { id: req.params.id } });
-      if (!current) return res.status(404).json({ message: "Utilisateur introuvable" });
       const currentAllRoles = Array.from(new Set([current.role, ...(current.roles || [])].filter(Boolean)));
       if (!currentAllRoles.includes("DRIVER")) {
         return res.status(403).json({ message: "Le gestionnaire flotte ne peut supprimer que des chauffeurs." });
@@ -404,7 +419,7 @@ router.delete("/:id", auth(MANAGE_ROLES), async (req, res, next) => {
         where: { userId: req.params.id, unassignedAt: null },
         data: { unassignedAt: new Date() },
       });
-      await tx.user.delete({ where: { id: req.params.id } });
+      await tx.user.delete({ where: editableUserWhere(req.params.id, req.user) });
     });
     res.status(204).end();
   } catch (e) {

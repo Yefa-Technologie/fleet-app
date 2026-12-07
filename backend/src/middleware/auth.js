@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { prisma } from "../prisma.js";
 import { extractAssignedStationIds } from "../utils/userScope.js";
-import { getRolePermission } from "../services/role-permissions.js";
+import { getRolePermission, isDeveloperAccount } from "../services/role-permissions.js";
 
 export function auth(requiredRoles = []) {
   return async (req, res, next) => {
@@ -58,7 +58,9 @@ export function authPermission(key) {
   return [auth(), async (req, res, next) => {
     try {
       const permission = await getRolePermission(key);
-      if (!req.user.allRoles.some(role => permission.allowed.includes(role))) {
+      const roles = key.startsWith("system.") ? [req.user.role] : req.user.allRoles;
+      if (!(permission.allowed.includes("DEVELOPER") && isDeveloperAccount(req.user)) &&
+        !roles.some(role => permission.allowed.includes(role))) {
         return res.status(403).json({ message: "Accès refusé pour ce rôle." });
       }
       next();

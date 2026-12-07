@@ -31,10 +31,10 @@
             <th scope="row">{{ permission.label }}</th>
             <td v-for="(label, role) in roles" :key="role" :class="{ developer: role === 'DEVELOPER' }">
               <input
-                v-if="permission.editable && !fixedRole(role)"
+                v-if="canEdit(permission, role)"
                 type="checkbox"
                 :aria-label="`${permission.label} — ${label}`"
-                :checked="draft[permission.key].includes(role)"
+                :checked="role === 'SUPER_ADMIN' ? superAdminDraft.includes(permission.key) : draft[permission.key].includes(role)"
                 :disabled="saving"
                 @change="toggle(permission.key, role, $event.target.checked)"
               />
@@ -57,6 +57,8 @@ import api from "../services/api";
 const roles = ref({});
 const permissions = ref([]);
 const draft = ref({});
+const superAdminDraft = ref([]);
+const canManageSuperAdmin = ref(false);
 const saved = ref("");
 const loading = ref(true);
 const saving = ref(false);
@@ -64,13 +66,26 @@ const failed = ref(false);
 const message = ref("");
 
 const fixedRole = (role) => role === "DEVELOPER" || role === "SUPER_ADMIN";
+const canEdit = (permission, role) => role === "SUPER_ADMIN"
+  ? canManageSuperAdmin.value && permission.superAdminEditable
+  : permission.editable && !fixedRole(role);
 const groups = computed(() => permissions.value.reduce((result, permission) => {
   (result[permission.group] ??= []).push(permission);
   return result;
 }, {}));
-const changed = computed(() => JSON.stringify(draft.value) !== saved.value);
+const payload = computed(() => ({
+  permissions: draft.value,
+  ...(canManageSuperAdmin.value ? { superAdminPermissions: superAdminDraft.value } : {}),
+}));
+const changed = computed(() => JSON.stringify(payload.value) !== saved.value);
 
 function toggle(key, role, checked) {
+  if (role === "SUPER_ADMIN") {
+    superAdminDraft.value = checked
+      ? [...superAdminDraft.value, key].sort()
+      : superAdminDraft.value.filter(permission => permission !== key);
+    return;
+  }
   const values = new Set(draft.value[key]);
   if (checked) values.add(role);
   else values.delete(role);
@@ -82,13 +97,17 @@ onMounted(async () => {
     const { data } = await api.get("/company-settings/role-permissions");
     roles.value = data.roles;
     permissions.value = data.permissions;
+    canManageSuperAdmin.value = data.canManageSuperAdmin === true;
+    superAdminDraft.value = data.permissions
+      .filter(permission => permission.superAdminEditable && permission.allowed.includes("SUPER_ADMIN"))
+      .map(permission => permission.key).sort();
     draft.value = Object.fromEntries(data.permissions.filter(({ editable }) => editable).map(({ key, allowed }) =>
       [key, allowed.filter(role => !fixedRole(role)).sort()]
     ));
-    saved.value = JSON.stringify(draft.value);
-  } catch {
+    saved.value = JSON.stringify(payload.value);
+  } catch (error) {
     failed.value = true;
-    message.value = "Impossible de charger les permissions.";
+    message.value = error.response?.data?.message || "Impossible de charger les permissions.";
   } finally {
     loading.value = false;
   }
@@ -99,8 +118,8 @@ async function save() {
   saving.value = true;
   message.value = "";
   try {
-    await api.put("/company-settings/role-permissions", { permissions: draft.value });
-    saved.value = JSON.stringify(draft.value);
+    await api.put("/company-settings/role-permissions", payload.value);
+    saved.value = JSON.stringify(payload.value);
     failed.value = false;
     message.value = "Permissions enregistrées.";
   } catch (error) {

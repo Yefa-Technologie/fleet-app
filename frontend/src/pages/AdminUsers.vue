@@ -180,20 +180,20 @@
               </td>
               <td>
                 <div class="row-actions">
-                  <button class="action-btn edit" @click="startEdit(u)" title="Modifier">
+                  <button v-if="canModifyUser(u)" class="action-btn edit" @click="startEdit(u)" title="Modifier">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                   </button>
                   <button class="action-btn info" @click="loadVehicleHistory(u)" title="Historique véhicule">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                   </button>
-                  <button v-if="userHasRole(u, 'DRIVER') && u.assignedVehicleId" class="action-btn warn" @click="unassignVehicle(u)" title="Retirer véhicule">
+                  <button v-if="canModifyUser(u) && userHasRole(u, 'DRIVER') && u.assignedVehicleId" class="action-btn warn" @click="unassignVehicle(u)" title="Retirer véhicule">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
                   </button>
-                  <button class="action-btn" :class="u.isActive === false ? 'success' : 'warn'" @click="toggleUserStatus(u)" :title="u.isActive === false ? 'Activer' : 'Désactiver'">
+                  <button v-if="canModifyUser(u)" class="action-btn" :class="u.isActive === false ? 'success' : 'warn'" @click="toggleUserStatus(u)" :title="u.isActive === false ? 'Activer' : 'Désactiver'">
                     <svg v-if="u.isActive === false" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                     <svg v-else width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
-                  <button class="action-btn danger" @click="removeUser(u)" title="Supprimer">
+                  <button v-if="canModifyUser(u)" class="action-btn danger" @click="removeUser(u)" title="Supprimer">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                   </button>
                 </div>
@@ -328,10 +328,11 @@ const connectedError = ref("");
 const loadingConnected = ref(false);
 const connectedWindowMinutes = ref(30);
 const connectedOnlineCount = ref(0);
+const canManageSuperAdmin = ref(false);
 const ROLE_PRIORITY = ["SUPER_ADMIN", "FLEET_MANAGER", "FUEL_MANAGER", "STATION_MANAGER", "VEHICLE_MANAGER", "DRIVER", "VIEWER"];
 const isFleetManager = computed(() => authStore.user?.role === "FLEET_MANAGER");
 const roleOptions = computed(() =>
-  isFleetManager.value ? ["DRIVER"] : [...ROLE_PRIORITY]
+  isFleetManager.value ? ["DRIVER"] : ROLE_PRIORITY.filter(role => role !== "SUPER_ADMIN" || canManageSuperAdmin.value)
 );
 const computedPrimaryRole = computed(() =>
   ROLE_PRIORITY.find(r => form.selectedRoles.includes(r)) || ""
@@ -341,6 +342,7 @@ const userHasRole = (u, role) => {
   const roles = Array.from(new Set([u?.role, ...((u?.roles || []))].filter(Boolean)));
   return roles.includes(role);
 };
+const canModifyUser = (user) => !userHasRole(user, "SUPER_ADMIN") || canManageSuperAdmin.value;
 const assignedVehicleIdsByOtherDrivers = computed(() => {
   const ids = new Set();
   for (const u of users.value || []) {
@@ -557,7 +559,15 @@ const loadVehicleHistory = async (user) => {
 
 const initializePageState = () => { resetForm(); clearVehicleHistory(); };
 
-onMounted(async () => { initializePageState(); await Promise.all([loadAll(), loadConnectedUsers()]); });
+onMounted(async () => {
+  initializePageState();
+  const developerAccess = authStore.user?.role === "SUPER_ADMIN"
+    ? api.get("/company-settings/role-permissions").then(({ data }) => {
+      canManageSuperAdmin.value = data.canManageSuperAdmin === true;
+    }).catch(() => { canManageSuperAdmin.value = false; })
+    : Promise.resolve();
+  await Promise.all([loadAll(), loadConnectedUsers(), developerAccess]);
+});
 onActivated(() => { initializePageState(); loadConnectedUsers(); });
 </script>
 

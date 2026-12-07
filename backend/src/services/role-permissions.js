@@ -17,9 +17,10 @@ export const managedRoles = {
 };
 
 const systemPermissions = [
-  { key: "system.roles", group: "Administration", label: "Gérer la matrice des permissions", allowed: ["DEVELOPER", "SUPER_ADMIN"], editable: false },
-  { key: "system.settings", group: "Administration", label: "Modifier les paramètres de l’entreprise", allowed: ["DEVELOPER", "SUPER_ADMIN"], editable: false },
-  { key: "system.purge", group: "Administration", label: "Vider la base de données", allowed: ["DEVELOPER"], editable: false },
+  { key: "system.roles", group: "Administration", label: "Gérer la matrice des permissions", allowed: ["DEVELOPER", "SUPER_ADMIN"], editable: false, superAdminEditable: true },
+  { key: "system.settings", group: "Administration", label: "Modifier les paramètres de l’entreprise", allowed: ["DEVELOPER", "SUPER_ADMIN"], editable: false, superAdminEditable: true },
+  { key: "system.users", group: "Administration", label: "Gérer les comptes utilisateurs", allowed: ["DEVELOPER", "SUPER_ADMIN", "FLEET_MANAGER"], editable: false, superAdminEditable: true },
+  { key: "system.purge", group: "Administration", label: "Vider la base de données", allowed: ["DEVELOPER"], editable: false, superAdminEditable: false },
 ];
 
 const businessPermissions = [
@@ -45,10 +46,13 @@ const businessPermissions = [
   ["reconciliations.write", "Carburant et stocks", "Déclarer un rapprochement", ["FLEET_MANAGER","STATION_MANAGER","FUEL_MANAGER"]],
   ["reconciliations.validate", "Carburant et stocks", "Valider ou supprimer les rapprochements", ["FLEET_MANAGER"]],
 ].map(([key, group, label, roles]) => ({
-  key, group, label, allowed: ["DEVELOPER", "SUPER_ADMIN", ...roles], editable: true,
+  key, group, label, allowed: ["DEVELOPER", "SUPER_ADMIN", ...roles], editable: true, superAdminEditable: true,
 }));
 
 const businessByKey = new Map(businessPermissions.map(permission => [permission.key, permission]));
+const permissionsByKey = new Map([...systemPermissions, ...businessPermissions].map(permission => [permission.key, permission]));
+const superAdminKeys = [...permissionsByKey.values()].filter(permission => permission.superAdminEditable).map(permission => permission.key);
+let pendingWrite = Promise.resolve();
 
 export function isDeveloperUserId(userId) {
   return Boolean(userId && userId === process.env.FLEET_DEVELOPER_USER_ID?.trim());
@@ -69,21 +73,28 @@ async function readOverrides() {
 
 function withOverrides(permission, overrides) {
   const allowed = overrides[permission.key];
-  return Array.isArray(allowed)
-    ? { ...permission, allowed: ["DEVELOPER", "SUPER_ADMIN", ...allowed] }
-    : permission;
+  const roles = permission.editable && Array.isArray(allowed)
+    ? ["DEVELOPER", "SUPER_ADMIN", ...allowed]
+    : permission.allowed;
+  return {
+    ...permission,
+    allowed: permission.superAdminEditable && Array.isArray(overrides.superAdminPermissions) &&
+      !overrides.superAdminPermissions.includes(permission.key)
+      ? roles.filter(role => role !== "SUPER_ADMIN")
+      : roles,
+  };
 }
 
 export async function getRolePermission(key) {
-  return withOverrides(businessByKey.get(key), await readOverrides());
+  return withOverrides(permissionsByKey.get(key), await readOverrides());
 }
 
 export async function listRolePermissions() {
   const overrides = await readOverrides();
-  return [...systemPermissions, ...businessPermissions.map(permission => withOverrides(permission, overrides))];
+  return [...permissionsByKey.values()].map(permission => withOverrides(permission, overrides));
 }
 
-export async function saveRolePermissions(overrides) {
+export async function saveRolePermissions(overrides, superAdminPermissions) {
   if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) return false;
   const entries = Object.entries(overrides);
   if (entries.length !== businessByKey.size || entries.some(([key, roles]) =>
@@ -91,6 +102,24 @@ export async function saveRolePermissions(overrides) {
     roles.some(role => !Object.hasOwn(managedRoles, role) || role === "DEVELOPER" || role === "SUPER_ADMIN")
   )) return false;
 
+  if (superAdminPermissions !== undefined && (
+    !Array.isArray(superAdminPermissions) ||
+    new Set(superAdminPermissions).size !== superAdminPermissions.length ||
+    superAdminPermissions.some(key => !superAdminKeys.includes(key))
+  )) return false;
+
+  // Serialize saves so lower-role edits preserve the latest developer settings.
+  const write = pendingWrite.then(async () => {
+    const previous = await readOverrides();
+    const next = { ...overrides, superAdminPermissions: superAdminPermissions ?? previous.superAdminPermissions };
+    await writeOverrides(next);
+  });
+  pendingWrite = write.catch(() => {});
+  await write;
+  return true;
+}
+
+async function writeOverrides(overrides) {
   await fs.mkdir(directory, { recursive: true });
   const temporary = new URL(`role-permissions-${randomUUID()}.tmp`, directory);
   try {
@@ -99,5 +128,4 @@ export async function saveRolePermissions(overrides) {
   } finally {
     await fs.rm(temporary, { force: true });
   }
-  return true;
 }

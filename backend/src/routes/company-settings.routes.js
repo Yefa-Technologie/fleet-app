@@ -4,7 +4,7 @@ import rateLimit from "express-rate-limit";
 import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
-import { auth } from "../middleware/auth.js";
+import { auth, authPermission } from "../middleware/auth.js";
 import { prisma } from "../prisma.js";
 import { isDeveloperAccount, listRolePermissions, managedRoles, saveRolePermissions } from "../services/role-permissions.js";
 
@@ -63,13 +63,13 @@ router.get("/", auth(), async (_req, res) => {
   res.json({ success: true, settings });
 });
 
-router.put("/", auth(["SUPER_ADMIN"]), async (req, res) => {
+router.put("/", authPermission("system.settings"), async (req, res) => {
   const next = { ...defaultSettings, ...(req.body || {}) };
   await writeSettings(next);
   res.json({ success: true, settings: next, message: "Parametres mis a jour" });
 });
 
-router.post("/logo", auth(["SUPER_ADMIN"]), async (req, res) => {
+router.post("/logo", authPermission("system.settings"), async (req, res) => {
   const parsed = parseBase64Image(req.body?.logoBase64);
   if (!parsed) {
     return res.status(400).json({
@@ -96,23 +96,28 @@ router.post("/logo", auth(["SUPER_ADMIN"]), async (req, res) => {
   });
 });
 
-router.get("/role-permissions", auth(["SUPER_ADMIN"]), async (req, res, next) => {
+router.get("/role-permissions", authPermission("system.roles"), async (req, res, next) => {
   if (req.user.role !== "SUPER_ADMIN") return res.sendStatus(403);
   try {
     res.json({
       roles: managedRoles,
       permissions: await listRolePermissions(),
       canResetDatabase: isDeveloperAccount(req.user),
+      canManageSuperAdmin: isDeveloperAccount(req.user),
     });
   } catch (error) {
     next(error);
   }
 });
 
-router.put("/role-permissions", auth(["SUPER_ADMIN"]), async (req, res, next) => {
+router.put("/role-permissions", authPermission("system.roles"), async (req, res, next) => {
   if (req.user.role !== "SUPER_ADMIN") return res.sendStatus(403);
   try {
-    if (!(await saveRolePermissions(req.body?.permissions))) {
+    const { permissions, superAdminPermissions } = req.body || {};
+    if (superAdminPermissions !== undefined && !isDeveloperAccount(req.user)) {
+      return res.status(403).json({ message: "Seul le compte développeur peut modifier les droits du Super administrateur." });
+    }
+    if (!(await saveRolePermissions(permissions, superAdminPermissions))) {
       return res.status(400).json({ message: "La matrice des permissions est invalide." });
     }
     return res.json({ success: true });
