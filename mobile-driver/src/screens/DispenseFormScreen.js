@@ -263,7 +263,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
               <View style={styles.inputWrap}>
                 <TextInput
                   style={styles.input}
-                  placeholder={referencePrice == null ? "Facultatif" : String(referencePrice)}
+                  placeholder="Saisir les litres"
                   placeholderTextColor="#94a3b8"
                   value={liters}
                   onChangeText={setLiters}
@@ -300,7 +300,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
               <View style={styles.inputWrap}>
                 <TextInput
                   style={styles.input}
-                  placeholder="0"
+                  placeholder={referencePrice == null ? "Facultatif" : String(referencePrice)}
                   placeholderTextColor="#94a3b8"
                   value={unitPrice}
                   onChangeText={setUnitPrice}
