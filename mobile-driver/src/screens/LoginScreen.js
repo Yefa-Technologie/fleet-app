@@ -33,6 +33,9 @@ const LoginScreen = () => {
   const [permission, requestPermission] = useCameraPermissions();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [choosePassword, setChoosePassword] = useState(false);
+  const canUseFingerprint = connectingKnownAccount && localLockMode === "fingerprint" && rememberedAccount.biometric;
+  const showPasswordForm = !canUseFingerprint || choosePassword;
   const passwordInput = useRef(null);
   const submitting = useRef(false);
   const scanHandled = useRef(false);
@@ -90,7 +93,7 @@ const LoginScreen = () => {
               <View style={styles.brandChip}>
                 <Text style={styles.brandChipText}>FLEETENERGY</Text>
               </View>
-              <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); }} />
+              <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); setChoosePassword(false); }} />
             </View>
             <View style={styles.heroLogo}>
               <MaterialIcons name="local-gas-station" size={26} color="#4f46e5" />
@@ -135,6 +138,7 @@ const LoginScreen = () => {
             </View>
 
             </>}
+            {showPasswordForm && <>
             <Text style={styles.label}>Mot de passe</Text>
             <View style={styles.inputWrap}>
               <Feather name="lock" size={18} color="#94a3b8" style={styles.inputIcon} />
@@ -158,7 +162,6 @@ const LoginScreen = () => {
             </View>
 
             {!connectingKnownAccount && validPairingCode && <Text style={styles.welcomeSub}>QR d’association reconnu. Saisis ton mot de passe pour terminer.</Text>}
-            {!!error && <Text style={styles.error}>{error}</Text>}
 
             <TouchableOpacity
               style={[styles.button, (loading || !ready) && styles.buttonDisabled]}
@@ -167,14 +170,21 @@ const LoginScreen = () => {
             >
               {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Se connecter</Text>}
             </TouchableOpacity>
-            {connectingKnownAccount && localLockMode === "fingerprint" && rememberedAccount.biometric && (
+            </>}
+            {!!error && <Text style={styles.error}>{error}</Text>}
+            {canUseFingerprint && (
               <TouchableOpacity style={styles.pairButton} onPress={() => onSubmit(true)} disabled={loading} accessibilityRole="button">
                 <Text style={styles.pairLabel}>Se connecter avec l’empreinte</Text>
               </TouchableOpacity>
             )}
+            {canUseFingerprint && !choosePassword && (
+              <TouchableOpacity style={styles.pairButton} onPress={() => { setError(""); setChoosePassword(true); }} disabled={loading} accessibilityRole="button">
+                <Text style={styles.pairLabel}>Se connecter avec le mot de passe</Text>
+              </TouchableOpacity>
+            )}
             {!!rememberedAccount && (
               <TouchableOpacity style={styles.pairButton} disabled={loading} onPress={() => {
-                setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setError("");
+                setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setChoosePassword(false); setError("");
               }}>
                 <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Associer un autre compte"}</Text>
               </TouchableOpacity>

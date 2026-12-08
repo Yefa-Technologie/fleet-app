@@ -110,7 +110,7 @@ export const AuthProvider = ({ children }) => {
               accounts[apiUrl] = { id, name, biometric: false };
             }
           }
-          setLocked(Boolean(sessionMatches && protection));
+          setLocked(Boolean(sessionMatches));
           const restored = {
             server: restoredServer,
             accounts,
@@ -154,7 +154,7 @@ export const AuthProvider = ({ children }) => {
         }
       : current);
     if (!saved) throw new Error("Le serveur a changé. Reconnectez-vous.");
-    setLocked(false);
+    setLocked(AppState.currentState === "background");
   };
 
   const login = async (number, password, pairingCode, useLicense) => {
@@ -259,25 +259,26 @@ export const AuthProvider = ({ children }) => {
   };
 
   const unlock = async (pin) => {
-    if (!localLock) return true;
+    if (!localLock) return false;
     const accepted = await unlockDevice(localLock, pin);
     if (accepted) {
       const current = connectionRef.current;
       const known = current.accounts?.[getServerApiUrl(current.server)];
       if (localLock.mode === "fingerprint" && known && !known.biometric) await enrollBiometrics().catch(() => {});
-      setLocked(false);
+      setLocked(AppState.currentState === "background");
     }
     if (!accepted && localLock.tries >= 5) await logout();
     return accepted;
   };
 
   useEffect(() => {
-    if (!localLock || !token) return undefined;
+    if (!token) return undefined;
     const subscription = AppState.addEventListener("change", state => {
-      if (state === "background") setLocked(true);
+      if (state !== "active") setLocked(true);
     });
+    if (AppState.currentState === "background") setLocked(true);
     return () => subscription.remove();
-  }, [localLock, token]);
+  }, [token]);
 
   const changeServer = async (mode, address) => {
     const localApiUrl = mode === "local" ? normalizeLocalApiUrl(address) : undefined;
@@ -315,7 +316,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!token || locked) return undefined;
 
     const autoRefresh = async () => {
       if (appStateRef.current !== "active") return;
@@ -348,7 +349,7 @@ export const AuthProvider = ({ children }) => {
       clearInterval(timer);
       subscription.remove();
     };
-  }, [token]);
+  }, [token, locked]);
 
   const value = useMemo(
     () => ({
