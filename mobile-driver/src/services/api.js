@@ -20,6 +20,8 @@ export const setApiConnection = (baseURL, token) => {
 
 export const authApi = {
   login: (identifier, password, credential, pairing) => api.post("/mobile/access/login", { ...identifier, password, credential, pairing }),
+  biometricLogin: (credential) => api.post("/mobile/access/biometric/login", { credential }),
+  setBiometric: (credential, token, deviceCredential) => api.put("/mobile/access/biometric", { credential, deviceCredential }, { headers: { Authorization: "Bearer " + token } }),
   me: () => api.get("/auth/me"),
 };
 

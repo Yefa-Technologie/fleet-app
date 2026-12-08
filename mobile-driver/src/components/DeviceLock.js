@@ -28,7 +28,7 @@ export default function DeviceLock({ locked = false }) {
   }
   async function configure(mode) {
     await configureLock(mode, pin);
-    setMessage(mode === "off" ? "Verrouillage désactivé." : "Verrouillage activé sur ce téléphone.");
+    setMessage(mode === "off" ? "Verrouillage désactivé." : mode === "fingerprint" ? "Empreinte activée pour déverrouiller et se reconnecter." : "Verrouillage activé sur ce téléphone.");
   }
 
   return (

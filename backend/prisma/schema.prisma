@@ -61,6 +61,7 @@ model MobileDevice {
   id         String       @id @default(cuid())
   accessId   String
   secretHash String       @unique
+  biometricHash String?  @unique
   createdAt  DateTime     @default(now())
   access     MobileAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
 

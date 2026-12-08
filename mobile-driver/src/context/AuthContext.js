@@ -4,10 +4,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { DEFAULT_SERVER, getServerApiUrl, normalizeLocalApiUrl } from "../config";
 import { authApi, setApiConnection } from "../services/api";
-import { clearLocalLock, enableLocalLock, getDeviceCredential, normalizePhone, readLocalLock, readSessionSecret, saveSessionSecret, setDeviceCredential, unlockDevice } from "../services/deviceSecurity";
+import { clearBiometricCredential, clearLocalLock, enableLocalLock, getDeviceCredential, newBiometricCredential, normalizePhone, readBiometricCredential, readLocalLock, readSessionSecret, saveBiometricCredential, saveSessionSecret, setDeviceCredential, unlockDevice } from "../services/deviceSecurity";
 
 const CONNECTION_KEY = "@driver_connection";
-const DEFAULT_CONNECTION = { server: DEFAULT_SERVER, session: null };
+const DEFAULT_CONNECTION = { server: DEFAULT_SERVER, accounts: {}, session: null };
 const AUTO_REFRESH_INTERVAL_MS = 30 * 1000;
 
 const AuthContext = createContext(null);
@@ -50,7 +50,8 @@ export const AuthProvider = ({ children }) => {
   const [connection, setConnection] = useState(DEFAULT_CONNECTION);
   const connectionRef = useRef(DEFAULT_CONNECTION);
   const pendingWrite = useRef(Promise.resolve());
-  const { server, session } = connection;
+  const { server, session, accounts } = connection;
+  const rememberedAccount = accounts?.[getServerApiUrl(server)] || null;
   const { token = null, user = null } = session || {};
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -98,13 +99,27 @@ export const AuthProvider = ({ children }) => {
           const previous = stored.session;
           const sessionMatches = previous?.apiUrl === getServerApiUrl(restoredServer) &&
             previous.key && previous.key === protectedSession?.key && protectedSession.token && hasAllowedRole(previous.user);
+          const accounts = stored.accounts || {};
+          const apiUrl = getServerApiUrl(restoredServer);
+          if (!accounts[apiUrl] && previous?.apiUrl === apiUrl && hasAllowedRole(previous.user)) {
+            const { id, name, phone, licenseNo } = previous.user;
+            const credential = (phone && await getDeviceCredential(apiUrl, phone))
+              || (licenseNo && await getDeviceCredential(apiUrl, "license:" + licenseNo));
+            if (credential) {
+              await setDeviceCredential(apiUrl, "account:" + id, credential);
+              accounts[apiUrl] = { id, name, biometric: false };
+            }
+          }
           setLocked(Boolean(sessionMatches && protection));
-          applyConnection({
+          const restored = {
             server: restoredServer,
+            accounts,
             session: sessionMatches ? { ...previous, token: protectedSession.token, user: normalizeMobileUser(previous.user) } : null,
-          });
-          if (previous?.token) {
-            await AsyncStorage.setItem(CONNECTION_KEY, JSON.stringify({ server: restoredServer, session: null }));
+          };
+          applyConnection(restored);
+          if (!stored.accounts || previous?.token) {
+            const storedSession = restored.session ? { ...restored.session, token: undefined } : null;
+            await AsyncStorage.setItem(CONNECTION_KEY, JSON.stringify({ ...restored, session: storedSession }));
           }
         }
         // Older releases used an unscoped token against a different default server.
@@ -118,39 +133,113 @@ export const AuthProvider = ({ children }) => {
     bootstrap();
   }, []);
 
+  const saveAuthenticated = async (origin, response, deviceSecret) => {
+    const { token: nextToken, user: nextUser } = response?.data || {};
+    if (!nextToken || !nextUser || !hasAllowedRole(nextUser)) {
+      throw new Error("Accès mobile invalide.");
+    }
+    const apiUrl = getServerApiUrl(origin.server);
+    if (deviceSecret) await setDeviceCredential(apiUrl, "account:" + nextUser.id, deviceSecret);
+    const saved = await updateConnection(current => current === origin
+      ? {
+          ...current,
+          accounts: {
+            ...current.accounts,
+            [apiUrl]: {
+              id: nextUser.id, name: nextUser.name,
+              biometric: !response.data.deviceSecret && current.accounts?.[apiUrl]?.id === nextUser.id && Boolean(current.accounts[apiUrl].biometric),
+            },
+          },
+          session: { apiUrl, key: randomUUID(), token: nextToken, user: normalizeMobileUser(nextUser) },
+        }
+      : current);
+    if (!saved) throw new Error("Le serveur a changé. Reconnectez-vous.");
+    setLocked(false);
+  };
+
   const login = async (number, password, pairingCode, useLicense) => {
     setError("");
     const origin = connectionRef.current;
     const apiUrl = getServerApiUrl(origin.server);
-    const digits = number.replace(/[\s().-]/g, "").replace(/^00/, "+");
+    const known = origin.accounts?.[apiUrl];
+    const digits = number == null ? "" : normalizePhone(number);
     const phone = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
-    const licenseNo = number.trim().toUpperCase();
-    const identifier = useLicense ? { licenseNo } : { phone };
-    const deviceKey = useLicense ? "license:" + licenseNo : phone;
+    const licenseNo = number?.trim().toUpperCase();
+    const identifier = number == null ? { accountId: known?.id } : useLicense ? { licenseNo } : { phone };
+    const deviceKey = number == null ? "account:" + known?.id : useLicense ? "license:" + licenseNo : phone;
     const credential = pairingCode || await getDeviceCredential(apiUrl, deviceKey);
-    if (!credential) throw new Error("Associe d’abord ce téléphone avec le QR code fourni depuis Association mobile sur FleetEnergy web.");
+    if (!credential) throw new Error("Le code d’association est requis pour cet appareil.");
     if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
     const response = await authApi.login(identifier, password, credential, Boolean(pairingCode));
-    const nextToken = response?.data?.token;
-    const nextUser = response?.data?.user;
-
-    if (!nextToken || !nextUser) {
-      throw new Error("Réponse de connexion invalide.");
+    await saveAuthenticated(origin, response, response.data.deviceSecret || credential);
+    if (!pairingCode && localLock?.mode === "fingerprint" && !connectionRef.current.accounts?.[apiUrl]?.biometric) {
+      await enrollBiometrics().catch(() => {});
     }
+  };
 
-    if (!hasAllowedRole(nextUser)) {
-      throw new Error("Cet accès mobile ne donne pas accès à l’application mobile.");
+  const loginWithFingerprint = async () => {
+    const origin = connectionRef.current;
+    const apiUrl = getServerApiUrl(origin.server);
+    const account = origin.accounts?.[apiUrl];
+    if (localLock?.mode !== "fingerprint" || !account?.biometric) return;
+    let credential;
+    try {
+      credential = await readBiometricCredential(apiUrl, account.id);
+    } catch {
+      throw new Error("L’empreinte n’a pas été validée. Vous pouvez utiliser le mot de passe.");
     }
-    const mobileUser = normalizeMobileUser(nextUser);
-    const deviceSecret = response.data.deviceSecret || credential;
-    if (nextUser.phone) await setDeviceCredential(apiUrl, nextUser.phone, deviceSecret);
-    if (nextUser.licenseNo) await setDeviceCredential(apiUrl, "license:" + nextUser.licenseNo, deviceSecret);
+    if (!credential) {
+      await setBiometricAvailability(apiUrl, account.id, false);
+      throw new Error("Utilisez le mot de passe pour réactiver la connexion par empreinte.");
+    }
+    if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
+    let response;
+    try {
+      response = await authApi.biometricLogin(credential);
+    } catch (error) {
+      if (error.response?.status === 401) await setBiometricAvailability(apiUrl, account.id, false);
+      throw error;
+    }
+    if (response.data?.user?.id !== account.id) throw new Error("Association mobile invalide.");
+    await saveAuthenticated(origin, response);
+  };
 
-    const saved = await updateConnection((current) => current === origin
-      ? { ...current, session: { apiUrl, key: randomUUID(), token: nextToken, user: mobileUser } }
-      : current);
-    if (!saved) throw new Error("Le serveur a changé. Reconnectez-vous.");
-    setLocked(false);
+  const setBiometricAvailability = (apiUrl, accountId, biometric) => updateConnection(current => {
+    const account = current.accounts?.[apiUrl];
+    return account?.id === accountId
+      ? { ...current, accounts: { ...current.accounts, [apiUrl]: { ...account, biometric } } }
+      : current;
+  });
+
+  const enrollBiometrics = async () => {
+    const active = connectionRef.current.session;
+    if (!active || !connectionRef.current.accounts?.[active.apiUrl]) {
+      throw new Error("Reconnectez-vous par mot de passe pour activer l’empreinte.");
+    }
+    const deviceCredential = await getDeviceCredential(active.apiUrl, "account:" + active.user.id);
+    if (!deviceCredential) throw new Error("Reconnectez-vous par mot de passe pour activer l’empreinte.");
+    const credential = await newBiometricCredential();
+    await saveBiometricCredential(active.apiUrl, active.user.id, credential);
+    try {
+      if (connectionRef.current.session?.key !== active.key) throw new Error("La session a changé.");
+      await authApi.setBiometric(credential, active.token, deviceCredential);
+    } catch (error) {
+      await clearBiometricCredential(active.apiUrl, active.user.id).catch(() => {});
+      throw error;
+    }
+    await setBiometricAvailability(active.apiUrl, active.user.id, true);
+  };
+
+  const disableBiometrics = async () => {
+    const active = connectionRef.current.session;
+    if (!active) return;
+    const account = connectionRef.current.accounts?.[active.apiUrl];
+    if (!account?.biometric) return;
+    const deviceCredential = await getDeviceCredential(active.apiUrl, "account:" + active.user.id);
+    if (!deviceCredential) throw new Error("Reconnectez-vous par mot de passe pour modifier l’empreinte.");
+    await authApi.setBiometric(null, active.token, deviceCredential);
+    await setBiometricAvailability(active.apiUrl, active.user.id, false);
+    await clearBiometricCredential(active.apiUrl, active.user.id);
   };
 
   const logout = async () => {
@@ -159,16 +248,25 @@ export const AuthProvider = ({ children }) => {
   };
 
   const configureLock = async (mode, pin) => {
+    if (mode !== "fingerprint") await disableBiometrics();
     if (mode === "off") {
       await clearLocalLock();
       setLocalLock(null);
-    } else setLocalLock(await enableLocalLock(mode, pin));
+      return;
+    }
+    setLocalLock(await enableLocalLock(mode, pin));
+    if (mode === "fingerprint") await enrollBiometrics();
   };
 
   const unlock = async (pin) => {
     if (!localLock) return true;
     const accepted = await unlockDevice(localLock, pin);
-    if (accepted) setLocked(false);
+    if (accepted) {
+      const current = connectionRef.current;
+      const known = current.accounts?.[getServerApiUrl(current.server)];
+      if (localLock.mode === "fingerprint" && known && !known.biometric) await enrollBiometrics().catch(() => {});
+      setLocked(false);
+    }
     if (!accepted && localLock.tries >= 5) await logout();
     return accepted;
   };
@@ -186,7 +284,7 @@ export const AuthProvider = ({ children }) => {
     const changed = await updateConnection((current) => {
       const nextServer = { mode, localApiUrl: localApiUrl ?? current.server.localApiUrl };
       if (nextServer.mode === current.server.mode && nextServer.localApiUrl === current.server.localApiUrl) return current;
-      return { server: nextServer, session: null };
+      return { ...current, server: nextServer, session: null };
     });
     if (changed) setError("");
     return changed;
@@ -271,11 +369,13 @@ export const AuthProvider = ({ children }) => {
       apiUrl: getServerApiUrl(server),
       changeServer,
       login,
+      loginWithFingerprint,
+      rememberedAccount,
       logout,
       refreshMe,
       refreshTick,
     }),
-    [token, user, server, loading, locked, localLock, error, refreshTick]
+    [token, user, server, loading, locked, localLock, rememberedAccount, error, refreshTick]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

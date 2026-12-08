@@ -8,6 +8,14 @@ const deviceKey = async (apiUrl, identifier) => "fleet-device-" + await hash(api
 export const getDeviceCredential = async (apiUrl, identifier) => SecureStore.getItemAsync(await deviceKey(apiUrl, identifier));
 export const setDeviceCredential = async (apiUrl, identifier, secret) => SecureStore.setItemAsync(await deviceKey(apiUrl, identifier), secret);
 
+
+const biometricKey = async (apiUrl, accountId) => "fleet-biometric-" + await hash(apiUrl + "|" + accountId);
+const biometricOptions = { requireAuthentication: true, authenticationPrompt: "Vérifier l’empreinte FleetEnergy" };
+export const readBiometricCredential = async (apiUrl, id) => SecureStore.getItemAsync(await biometricKey(apiUrl, id), biometricOptions);
+export const saveBiometricCredential = async (apiUrl, id, credential) => SecureStore.setItemAsync(await biometricKey(apiUrl, id), credential, biometricOptions);
+export const clearBiometricCredential = async (apiUrl, id) => SecureStore.deleteItemAsync(await biometricKey(apiUrl, id), biometricOptions);
+export const newBiometricCredential = async () => Array.from(await Crypto.getRandomBytesAsync(32), byte => byte.toString(16).padStart(2, "0")).join("");
+
 const sessionKey = "fleet-mobile-session";
 const lockKey = "fleet-mobile-lock";
 export const readSessionSecret = async () => JSON.parse(await SecureStore.getItemAsync(sessionKey));

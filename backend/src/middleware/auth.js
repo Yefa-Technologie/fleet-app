@@ -22,7 +22,8 @@ async function authorizeMobile(req, res, next, payload, requiredRoles) {
   const fleetDetails = req.baseUrl === "/api/mobile" && req.route.path === "/fleet/:id";
   const canRead = ["GET", "HEAD"].includes(req.method) && (mobileReadPaths.has(path) || fleetDetails);
   const canRecordDispense = req.method === "POST" && path === "/api/fuel/dispenses" && profile.role === "STATION_MANAGER";
-  if ((!canRead && !canRecordDispense) || (requiredRoles.length && !requiredRoles.includes(profile.role))) {
+  const canManageBiometrics = req.method === "PUT" && path === "/api/mobile/access/biometric";
+  if ((!canRead && !canRecordDispense && !canManageBiometrics) || (requiredRoles.length && !requiredRoles.includes(profile.role))) {
     return res.status(403).json({ message: "Accès indisponible dans FleetEnergy mobile." });
   }
   req.user = { ...profile, userId: profile.id, mobileDeviceId: device.id, mobileProfile: profile };

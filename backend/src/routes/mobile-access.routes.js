@@ -33,9 +33,9 @@ const setupSchema = z.object({
   password: mobilePassword,
 });
 const loginSchema = z.object({
-  phone: phoneNumber.optional(), licenseNo: licenseNumber.optional(),
+  phone: phoneNumber.optional(), licenseNo: licenseNumber.optional(), accountId: z.string().min(1).max(128).optional(),
   password: mobilePassword, credential: secret, pairing: z.boolean(),
-}).refine(({ phone, licenseNo }) => Boolean(phone) !== Boolean(licenseNo));
+}).refine(({ phone, licenseNo, accountId, pairing }) => [phone, licenseNo, accountId].filter(Boolean).length === 1 && !(pairing && accountId));
 const deviceLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 8,
@@ -95,11 +95,11 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
   const input = loginSchema.safeParse(req.body);
   const denied = () => res.status(401).json({ message: "Numéro, mot de passe ou association invalide. Vérifiez le serveur sélectionné." });
   if (!input.success) return denied();
-  const { phone, licenseNo, password, credential, pairing } = input.data;
+  const { phone, licenseNo, accountId, password, credential, pairing } = input.data;
   const credentialHash = hashSecret(credential);
   try {
     const access = await prisma.mobileAccess.findUnique({
-      where: phone ? { phone } : { licenseNo },
+      where: accountId ? { id: accountId } : phone ? { phone } : { licenseNo },
       include: { driverUser: true },
     });
     if (!access || !mobileRoles.includes(access.role) || !activeMobileDriver(access)) return denied();
@@ -128,6 +128,36 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
       user: profile,
       ...(deviceSecret ? { deviceSecret } : {}),
     });
+  } catch (error) { next(error); }
+});
+
+
+router.put("/biometric", auth(), limit, async (req, res, next) => {
+  if (!req.user.mobileDeviceId) return res.sendStatus(403);
+  const input = z.object({ credential: secret.nullable(), deviceCredential: secret }).safeParse(req.body);
+  if (!input.success) return res.sendStatus(400);
+  try {
+    const { credential, deviceCredential } = input.data;
+    const updated = await prisma.mobileDevice.updateMany({
+      where: { id: req.user.mobileDeviceId, accessId: req.user.userId, secretHash: hashSecret(deviceCredential) },
+      data: { biometricHash: credential ? hashSecret(credential) : null },
+    });
+    return res.sendStatus(updated.count ? 204 : 401);
+  } catch (error) { next(error); }
+});
+
+router.post("/biometric/login", limit, deviceLimit, async (req, res, next) => {
+  const parsed = secret.safeParse(req.body?.credential);
+  const denied = () => res.status(401).json({ message: "Connexion par empreinte indisponible. Utilisez votre mot de passe ou associez de nouveau l’appareil." });
+  if (!parsed.success) return denied();
+  try {
+    const device = await prisma.mobileDevice.findUnique({
+      where: { biometricHash: hashSecret(parsed.data) },
+      include: { access: { include: { driverUser: true } } },
+    });
+    if (!device || !mobileRoles.includes(device.access.role) || !activeMobileDriver(device.access)) return denied();
+    const user = await mobileProfileWithVehicle(mobileProfile(device.access));
+    res.set("Cache-Control", "no-store").json({ token: buildToken(device.access, device.id), user });
   } catch (error) { next(error); }
 });
 

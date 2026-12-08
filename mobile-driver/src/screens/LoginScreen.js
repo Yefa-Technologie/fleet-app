@@ -21,7 +21,9 @@ import { useAuth } from "../context/AuthContext";
 const LoginScreen = () => {
   const { width } = useWindowDimensions();
   const isTablet = width >= 900;
-  const { login, setError, error } = useAuth();
+  const { login, loginWithFingerprint, rememberedAccount, localLockMode, setError, error } = useAuth();
+  const [associateAnother, setAssociateAnother] = useState(false);
+  const connectingKnownAccount = Boolean(rememberedAccount && !associateAnother);
   const [number, setNumber] = useState("");
   const [useLicense, setUseLicense] = useState(false);
   const [password, setPassword] = useState("");
@@ -31,12 +33,15 @@ const LoginScreen = () => {
   const [permission, requestPermission] = useCameraPermissions();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const ready = Boolean(password && (connectingKnownAccount || number.trim()));
 
-  const onSubmit = async () => {
+  const onSubmit = async (fingerprint = false) => {
+    if (loading) return;
     setLoading(true);
     setError("");
     try {
-      await login(number.trim(), password, pairingCode, useLicense);
+      if (fingerprint) await loginWithFingerprint();
+      else await login(connectingKnownAccount ? null : number.trim(), password, pairingCode, useLicense);
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Erreur de connexion");
     } finally {
@@ -69,7 +74,7 @@ const LoginScreen = () => {
               <View style={styles.brandChip}>
                 <Text style={styles.brandChipText}>FLEETENERGY</Text>
               </View>
-              <ServerSettings compact disabled={loading} onChanged={() => { setPhone(""); setPassword(""); setPairingCode(""); }} />
+              <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); }} />
             </View>
             <View style={styles.heroLogo}>
               <MaterialIcons name="local-gas-station" size={26} color="#4f46e5" />
@@ -91,7 +96,9 @@ const LoginScreen = () => {
 
           <View style={[styles.formPanel, isTablet && styles.formPanelTablet]}>
             <Text style={[styles.welcome, isTablet && styles.welcomeTablet]}>Bienvenue !</Text>
-            <Text style={styles.welcomeSub}>Connectez-vous pour accéder à votre espace.</Text>
+            <Text style={styles.welcomeSub}>{connectingKnownAccount ? rememberedAccount.name : "Associez votre accès FleetEnergy à cet appareil."}</Text>
+
+            {!connectingKnownAccount && <>
 
             <TouchableOpacity onPress={() => { setUseLicense(current => !current); setNumber(""); }} accessibilityRole="button">
               <Text style={styles.pairLabel}>{useLicense ? "Utiliser le téléphone" : "Utiliser le permis"}</Text>
@@ -111,6 +118,7 @@ const LoginScreen = () => {
               />
             </View>
 
+            </>}
             <Text style={styles.label}>Mot de passe</Text>
             <View style={styles.inputWrap}>
               <Feather name="lock" size={18} color="#94a3b8" style={styles.inputIcon} />
@@ -133,12 +141,25 @@ const LoginScreen = () => {
             {!!error && <Text style={styles.error}>{error}</Text>}
 
             <TouchableOpacity
-              style={[styles.button, (loading || !number || !password) && styles.buttonDisabled]}
-              onPress={onSubmit}
-              disabled={loading || !number || !password}
+              style={[styles.button, (loading || !ready) && styles.buttonDisabled]}
+              onPress={() => onSubmit()}
+              disabled={loading || !ready}
             >
               {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Se connecter</Text>}
             </TouchableOpacity>
+            {connectingKnownAccount && localLockMode === "fingerprint" && rememberedAccount.biometric && (
+              <TouchableOpacity style={styles.pairButton} onPress={() => onSubmit(true)} disabled={loading} accessibilityRole="button">
+                <Text style={styles.pairLabel}>Se connecter avec l’empreinte</Text>
+              </TouchableOpacity>
+            )}
+            {!!rememberedAccount && (
+              <TouchableOpacity style={styles.pairButton} disabled={loading} onPress={() => {
+                setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setError("");
+              }}>
+                <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Associer un autre compte"}</Text>
+              </TouchableOpacity>
+            )}
+            {!connectingKnownAccount && <>
             <TouchableOpacity style={styles.pairButton} onPress={openScanner} disabled={loading}>
               <Text style={styles.pairLabel}>{pairingCode ? "Code d’association renseigné" : "Associer ce téléphone"}</Text>
             </TouchableOpacity>
@@ -146,9 +167,10 @@ const LoginScreen = () => {
               <Text style={styles.pairLabel}>Saisir le code d’association</Text>
             </TouchableOpacity>
             {enterCode && <TextInput style={styles.input} value={pairingCode} onChangeText={value => setPairingCode(value.trim())}
-              accessibilityLabel="Code d’association" placeholder="Code du profil web" placeholderTextColor="#64748b"
+              accessibilityLabel="Code d’association" placeholder="Code fourni par l’administrateur" placeholderTextColor="#64748b"
               autoCapitalize="none" autoCorrect={false} maxLength={64} />}
-            <Text style={styles.welcomeSub}>Lors de la première connexion, scanne le QR code fourni depuis Association mobile sur FleetEnergy web.</Text>
+            <Text style={styles.welcomeSub}>Lors de la première connexion, scanne le QR code fourni par ton administrateur.</Text>
+            </>}
           </View>
         </View>
         </ScrollView>
