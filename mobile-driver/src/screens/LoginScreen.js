@@ -34,9 +34,7 @@ const LoginScreen = ({ navigation }) => {
   const [permission, requestPermission] = useCameraPermissions();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [choosePassword, setChoosePassword] = useState(false);
   const canUseFingerprint = connectingKnownAccount && localLockMode === "fingerprint" && rememberedAccount.biometric;
-  const showPasswordForm = !canUseFingerprint || choosePassword;
   const passwordInput = useRef(null);
   const submitting = useRef(false);
   const scanHandled = useRef(false);
@@ -89,18 +87,17 @@ const LoginScreen = ({ navigation }) => {
       <KeyboardAvoidingView style={styles.root} behavior="padding" keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.brandBar}>
+          <ServerSettings disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); }}>
           <View style={styles.brandIdentity}>
             <FleetMark style={isTablet ? styles.fleetMarkTablet : styles.fleetMark} />
             <Text style={styles.brandName}>FleetEnergy</Text>
           </View>
+          </ServerSettings>
           <YefaMark style={isTablet ? styles.yefaMarkTablet : styles.yefaMark} />
         </View>
         <View style={[styles.shell, isTablet && styles.shellTablet]}>
           <View style={[styles.hero, isTablet && styles.heroTablet]}>
             <FleetBackground />
-            <View style={styles.heroTop}>
-              <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); setChoosePassword(false); }} />
-            </View>
             <Text style={[styles.heroTitle, isTablet && styles.heroTitleTablet]}>Système de Gestion</Text>
             <Text style={[styles.heroSubtitle, isTablet && styles.heroSubtitleTablet]}>Flotte & Énergie</Text>
 
@@ -141,12 +138,17 @@ const LoginScreen = ({ navigation }) => {
             </View>
 
             </>}
-            {showPasswordForm && <>
+            {canUseFingerprint && (
+              <TouchableOpacity style={styles.pairButton} onPress={() => onSubmit(true)} disabled={loading} accessibilityRole="button">
+                <Text style={styles.pairLabel}>Se connecter avec l’empreinte</Text>
+              </TouchableOpacity>
+            )}
             <Text style={styles.label}>Mot de passe</Text>
             <View style={styles.inputWrap}>
               <Feather name="lock" size={18} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
                 ref={passwordInput}
+                autoFocus={connectingKnownAccount}
                 style={[styles.input, styles.inputWithToggle]}
                 placeholder="Votre mot de passe"
                 placeholderTextColor="#64748b"
@@ -173,21 +175,10 @@ const LoginScreen = ({ navigation }) => {
             >
               {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Se connecter</Text>}
             </TouchableOpacity>
-            </>}
             {!!error && <Text style={styles.error}>{error}</Text>}
-            {canUseFingerprint && (
-              <TouchableOpacity style={styles.pairButton} onPress={() => onSubmit(true)} disabled={loading} accessibilityRole="button">
-                <Text style={styles.pairLabel}>Se connecter avec l’empreinte</Text>
-              </TouchableOpacity>
-            )}
-            {canUseFingerprint && !choosePassword && (
-              <TouchableOpacity style={styles.pairButton} onPress={() => { setError(""); setChoosePassword(true); }} disabled={loading} accessibilityRole="button">
-                <Text style={styles.pairLabel}>Se connecter avec le mot de passe</Text>
-              </TouchableOpacity>
-            )}
             {!!rememberedAccount && (
               <TouchableOpacity style={styles.pairButton} disabled={loading} onPress={() => {
-                setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setChoosePassword(false); setError("");
+                setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setError("");
               }}>
                 <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Associer un autre compte"}</Text>
               </TouchableOpacity>
@@ -262,7 +253,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  heroTop: { width: "100%", alignItems: "flex-end" },
   heroTitle: {
     marginTop: 10,
     fontSize: 24,

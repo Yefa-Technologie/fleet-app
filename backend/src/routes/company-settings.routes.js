@@ -5,6 +5,7 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { auth, authPermission } from "../middleware/auth.js";
+import { validMobileSettingsCode, mobileSettingsId } from "../services/mobile-settings-code.js";
 import { prisma } from "../prisma.js";
 import { fuelPricesSchema, readFuelPrices, saveFuelPrices } from "../services/fuel-prices.js";
 import { isDeveloperAccount, listRolePermissions, managedRoles, saveRolePermissions } from "../services/role-permissions.js";
@@ -95,6 +96,25 @@ router.post("/logo", authPermission("system.settings"), async (req, res) => {
     settings: next,
     message: "Logo telecharge avec succes",
   });
+});
+
+router.get("/mobile-settings-code", authPermission("system.settings"), async (_req, res, next) => {
+  try {
+    const settings = await prisma.mobileSettings.findUnique({ where: { id: mobileSettingsId }, select: { id: true } });
+    res.set("Cache-Control", "no-store").json({ configured: Boolean(settings) });
+  } catch (error) { next(error); }
+});
+
+router.put("/mobile-settings-code", authPermission("system.settings"), async (req, res, next) => {
+  const { code } = req.body || {};
+  if (!validMobileSettingsCode(code)) return res.status(400).json({ message: "Choisissez un mot de passe d’au moins 8 caractères (72 octets maximum)." });
+  try {
+    const codeHash = await bcrypt.hash(code, 12);
+    await prisma.mobileSettings.upsert({
+      where: { id: mobileSettingsId }, create: { id: mobileSettingsId, codeHash }, update: { codeHash },
+    });
+    res.set("Cache-Control", "no-store").json({ configured: true });
+  } catch (error) { next(error); }
 });
 
 router.get("/fuel-prices", auth(), async (_req, res, next) => {

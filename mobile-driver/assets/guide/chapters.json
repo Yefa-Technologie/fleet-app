@@ -3,7 +3,7 @@
     "id": "connexion",
     "title": "Associer le téléphone",
     "steps": [
-      "Ouvre FleetEnergy et sélectionne Production dans Paramètres. Utilise Local seulement si ton administrateur t’a donné une adresse de serveur.",
+      "Ouvre FleetEnergy. Le serveur Production est sélectionné par défaut. Pour le modifier, fais un appui long sur l’icône FleetEnergy et saisis le mot de passe des paramètres fourni par l’administrateur.",
       "Appuie sur Associer ce téléphone et scanne le QR remis par l’administrateur. Tu peux aussi saisir le code d’association manuellement.",
       "Saisis ton mot de passe mobile. Si tu l’avais déjà saisi avant le scan, la connexion démarre après la lecture du QR."
     ],
@@ -16,7 +16,7 @@
     "steps": [
       "Après la première association, le téléphone reconnaît ton compte. Rouvre l’application avec ton mot de passe mobile ou ton empreinte si elle est activée.",
       "Pour activer l’empreinte, enregistre-la d’abord dans les réglages Android, puis ouvre Profil et appuie sur Activer l’empreinte.",
-      "Si l’application demande une nouvelle association, contacte ton administrateur. Pour changer de serveur, utilise Paramètres. Chaque serveur conserve sa propre association sur le téléphone."
+      "Si l’application demande une nouvelle association, contacte ton administrateur. Pour changer de serveur, fais un appui long sur l’icône FleetEnergy et saisis le mot de passe administrateur. Chaque serveur conserve sa propre association sur le téléphone."
     ]
   },
   {

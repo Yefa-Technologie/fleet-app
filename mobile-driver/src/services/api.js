@@ -46,6 +46,8 @@ async function readResource(path) {
   return { data: saved.data, cached: true, savedAt: saved.savedAt };
 }
 
+export const verifyMobileSettingsCode = (code) => axios.post(PRODUCTION_API_URL + "/mobile/access/settings/verify", { code }, { timeout: 10000 });
+
 export const authApi = {
   login: (identifier, password, credential, pairing) => api.post("/mobile/access/login", { ...identifier, password, credential, pairing }),
   biometricLogin: (credential) => api.post("/mobile/access/biometric/login", { credential }, { timeout: 6000 }),

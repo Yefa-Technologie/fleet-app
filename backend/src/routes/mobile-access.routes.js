@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { activeMobileDriver, mobileProfile, mobileProfileWithVehicle } from "../utils/mobileProfile.js";
 import { auth } from "../middleware/auth.js";
+import { validMobileSettingsCode, mobileSettingsId } from "../services/mobile-settings-code.js";
 import { prisma } from "../prisma.js";
 import { buildToken } from "./auth.routes.js";
 
@@ -161,6 +162,29 @@ router.post("/biometric/login", limit, deviceLimit, async (req, res, next) => {
     if (!device || !mobileRoles.includes(device.access.role) || !activeMobileDriver(device.access)) return denied();
     const user = await mobileProfileWithVehicle(mobileProfile(device.access));
     res.set("Cache-Control", "no-store").json({ token: buildToken(device.access, device.id), user });
+  } catch (error) { next(error); }
+});
+
+const settingsAttempts = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: { message: "Trop de tentatives. Réessayez dans 15 minutes." },
+});
+
+router.post("/settings/verify", settingsAttempts, async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  const { code } = req.body || {};
+  if (!validMobileSettingsCode(code)) return res.status(403).json({ message: "Mot de passe administrateur incorrect." });
+  try {
+    const settings = await prisma.mobileSettings.findUnique({ where: { id: mobileSettingsId } });
+    if (!settings) return res.status(503).json({ message: "Le mot de passe des paramètres mobiles doit être défini dans l’administration web." });
+    if (!(await bcrypt.compare(code, settings.codeHash))) {
+      return res.status(403).json({ message: "Mot de passe administrateur incorrect." });
+    }
+    return res.sendStatus(204);
   } catch (error) { next(error); }
 });
 

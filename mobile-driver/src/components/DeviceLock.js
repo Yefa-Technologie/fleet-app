@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { AppState, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import FleetBackground, { FleetMark } from "./FleetBackground";
 import { useAuth } from "../context/AuthContext";
 
@@ -16,10 +16,23 @@ const PinInput = ({ pin, setPin }) => (
 export default function DeviceLock({ locked = false }) {
   const { localLockMode, configureLock, unlock, login, loginWithFingerprint, rememberedAccount, logout } = useAuth();
   const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [pin, setPin] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const passwordInput = useRef(null);
+  const hasAccount = Boolean(rememberedAccount);
+
+  useEffect(() => {
+    if (!locked || !hasAccount) return undefined;
+    let timer;
+    const focusOnReturn = state => {
+      clearTimeout(timer);
+      if (state === "active") timer = setTimeout(() => passwordInput.current?.focus(), 180);
+    };
+    focusOnReturn(AppState.currentState);
+    const subscription = AppState.addEventListener("change", focusOnReturn);
+    return () => { clearTimeout(timer); subscription.remove(); };
+  }, [locked, hasAccount]);
 
   async function perform(action) {
     if (busy) return;
@@ -34,7 +47,14 @@ export default function DeviceLock({ locked = false }) {
     setMessage(mode === "off" ? "Le mot de passe sera demandé au retour dans l’application." : mode === "fingerprint" ? "Empreinte activée pour déverrouiller et se reconnecter." : "Verrouillage activé sur ce téléphone.");
   }
 
-  return (
+  const submitPassword = () => {
+    if (!password || busy) return;
+    const entered = password;
+    setPassword("");
+    perform(() => login(null, entered, "", false));
+  };
+
+  const panel = (
     <View style={[styles.panel, locked && styles.locked]}>
       {locked && <><FleetBackground /><FleetMark /></>}
       <Text style={styles.title}>{locked ? "Déverrouiller FleetEnergy" : "Options de déverrouillage"}</Text>
@@ -43,22 +63,17 @@ export default function DeviceLock({ locked = false }) {
       {locked ? (
         <>
           {!!localLockMode && <Button title={localLockMode === "pin" ? "Déverrouiller" : "Utiliser l’empreinte"} disabled={busy} onPress={() => perform(async () => {
+            Keyboard.dismiss();
             if (localLockMode === "fingerprint" && rememberedAccount?.biometric) await loginWithFingerprint();
             else if (!(await unlock(pin))) setMessage("PIN incorrect. Après cinq essais, reconnecte-toi.");
           })} />}
           {rememberedAccount ? (
-            showPassword ? (
-              <>
-                <TextInput style={styles.input} value={password} onChangeText={setPassword} secureTextEntry
-                  placeholder="Mot de passe mobile" placeholderTextColor="#64748b" accessibilityLabel="Mot de passe mobile"
-                  autoCapitalize="none" autoCorrect={false} returnKeyType="go" />
-                <Button title="Déverrouiller avec le mot de passe" disabled={busy || !password} onPress={() => perform(async () => {
-                  const entered = password;
-                  setPassword("");
-                  await login(null, entered, "", false);
-                })} />
-              </>
-            ) : <Button title="Utiliser le mot de passe" disabled={busy} onPress={() => { setMessage(""); setShowPassword(true); }} />
+            <>
+              <TextInput ref={passwordInput} autoFocus={AppState.currentState === "active"} style={styles.input} value={password} onChangeText={setPassword} secureTextEntry
+                placeholder="Mot de passe mobile" placeholderTextColor="#64748b" accessibilityLabel="Mot de passe mobile"
+                autoCapitalize="none" autoCorrect={false} returnKeyType="go" onSubmitEditing={submitPassword} />
+              <Button title="Déverrouiller avec le mot de passe" disabled={busy || !password} onPress={submitPassword} />
+            </>
           ) : <Button title="Revenir à la connexion" disabled={busy} onPress={() => perform(logout)} />}
         </>
       ) : (
@@ -71,9 +86,18 @@ export default function DeviceLock({ locked = false }) {
       {!!message && <Text style={styles.message} accessibilityLiveRegion="polite">{message}</Text>}
     </View>
   );
+
+  if (!locked) return panel;
+  return (
+    <KeyboardAvoidingView style={styles.full} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <ScrollView contentContainerStyle={styles.fullContent} keyboardShouldPersistTaps="handled">{panel}</ScrollView>
+    </KeyboardAvoidingView>
+  );
 }
 
 const styles = StyleSheet.create({
+  full: { flex: 1 },
+  fullContent: { flexGrow: 1 },
   panel: { padding: 14, gap: 8, backgroundColor: "#fff", borderRadius: 10 },
   locked: { flex: 1, justifyContent: "center", padding: 24, borderRadius: 0 },
   title: { color: "#0f172a", fontWeight: "800", fontSize: 16 },

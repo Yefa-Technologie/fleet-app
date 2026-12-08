@@ -41,6 +41,11 @@ model User {
   @@index([assignedVehicleId])
 }
 
+model MobileSettings {
+  id       String @id
+  codeHash String
+}
+
 model MobileAccess {
   id                String         @id @default(cuid())
   name              String

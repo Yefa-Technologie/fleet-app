@@ -8,7 +8,6 @@ import Screen from "../components/Screen";
 import Card from "../components/Card";
 import CompanyHeader from "../components/CompanyHeader";
 import AccountAvatar, { getAccountName, getAccountRoleLabel } from "../components/AccountAvatar";
-import ServerSettings from "../components/ServerSettings";
 import DeviceLock from "../components/DeviceLock";
 import { useAuth } from "../context/AuthContext";
 
@@ -58,8 +57,7 @@ const ProfileScreen = ({ navigation }) => {
 
   return (
     <Screen>
-      <CompanyHeader subtitle={subtitle} showAccount={false} />
-      <ServerSettings />
+      <CompanyHeader subtitle={subtitle} showAccount={false} settingsAccess />
       <TouchableOpacity style={styles.guideBtn} onPress={() => navigation.navigate("GuideMobile")} accessibilityRole="button">
         <Ionicons name="book-outline" size={20} color="#1d4ed8" />
         <Text style={styles.guideText}>Guide utilisateur</Text>

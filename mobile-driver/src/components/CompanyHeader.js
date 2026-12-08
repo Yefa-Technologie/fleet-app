@@ -7,9 +7,10 @@ import { useAuth } from "../context/AuthContext";
 import { useCompany } from "../context/CompanyContext";
 import AccountAvatar, { getAccountName, getAccountRoleLabel } from "./AccountAvatar";
 import { FleetMark } from "./FleetBackground";
+import ServerSettings from "./ServerSettings";
 import AlertsButton from "./AlertsButton";
 
-const CompanyHeader = ({ subtitle, showAccount = true }) => {
+const CompanyHeader = ({ subtitle, showAccount = true, settingsAccess = false }) => {
   const { company } = useCompany();
   const { user, apiUrl, isStationManager } = useAuth();
   const navigation = useNavigation();
@@ -29,7 +30,7 @@ const CompanyHeader = ({ subtitle, showAccount = true }) => {
           <Text style={[styles.name, isTablet && styles.nameTablet]}>{company.name || "FLEETENERGY"}</Text>
           <Text style={[styles.tagline, isTablet && styles.taglineTablet]}>{subtitle || company.tagline || "Espace Chauffeur"}</Text>
         </View>
-        <FleetMark style={styles.fleetMark} />
+        {settingsAccess ? <ServerSettings><FleetMark style={styles.fleetMark} /></ServerSettings> : <FleetMark style={styles.fleetMark} />}
         {user && <AlertsButton />}
       </View>
       {showAccount && user && (
