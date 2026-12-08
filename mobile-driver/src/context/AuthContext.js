@@ -165,7 +165,7 @@ export const AuthProvider = ({ children }) => {
     const digits = number == null ? "" : normalizePhone(number);
     const phone = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
     const licenseNo = number?.trim().toUpperCase();
-    const identifier = number == null ? { accountId: known?.id } : useLicense ? { licenseNo } : { phone };
+    const identifier = pairingCode ? {} : number == null ? { accountId: known?.id } : useLicense ? { licenseNo } : { phone };
     const deviceKey = number == null ? "account:" + known?.id : useLicense ? "license:" + licenseNo : phone;
     const credential = pairingCode || await getDeviceCredential(apiUrl, deviceKey);
     if (!credential) throw new Error("Le code d’association est requis pour cet appareil.");

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -33,25 +33,34 @@ const LoginScreen = () => {
   const [permission, requestPermission] = useCameraPermissions();
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const ready = Boolean(password && (connectingKnownAccount || number.trim()));
+  const passwordInput = useRef(null);
+  const submitting = useRef(false);
+  const scanHandled = useRef(false);
+  const validPairingCode = /^[a-f0-9]{64}$/.test(pairingCode);
+  const ready = Boolean(password && (connectingKnownAccount || validPairingCode || (!pairingCode && number.trim())));
 
-  const onSubmit = async (fingerprint = false) => {
-    if (loading) return;
+  const onSubmit = async (fingerprint = false, code = pairingCode) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setLoading(true);
     setError("");
     try {
       if (fingerprint) await loginWithFingerprint();
-      else await login(connectingKnownAccount ? null : number.trim(), password, pairingCode, useLicense);
+      else await login(connectingKnownAccount || code ? null : number.trim(), password, code, useLicense);
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Erreur de connexion");
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
   };
 
   const openScanner = async () => {
     const access = permission?.granted ? permission : await requestPermission();
-    if (access.granted) setScanning(true);
+    if (access.granted) {
+      scanHandled.current = false;
+      setScanning(true);
+    }
     else setError("Autorise la caméra pour scanner le QR code d’association.");
   };
 
@@ -59,8 +68,15 @@ const LoginScreen = () => {
     <Screen scroll={false}>
       <Modal visible={scanning} onRequestClose={() => setScanning(false)}>
         <CameraView style={styles.root} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={({ data }) => {
-          const match = /^FLEET_PAIR:([a-f0-9]{64})$/.exec(data);
-          if (match) { setPairingCode(match[1]); setScanning(false); setError(""); }
+          const match = /^FLEET_PAIR:([a-f0-9]{64})$/i.exec(data?.trim());
+          if (!match || scanHandled.current) return;
+          scanHandled.current = true;
+          const code = match[1].toLowerCase();
+          setPairingCode(code);
+          setScanning(false);
+          setError("");
+          if (password) onSubmit(false, code);
+          else requestAnimationFrame(() => passwordInput.current?.focus());
         }} />
         <TouchableOpacity style={styles.scanClose} onPress={() => setScanning(false)}>
           <Text>Fermer le scanner</Text>
@@ -98,7 +114,7 @@ const LoginScreen = () => {
             <Text style={[styles.welcome, isTablet && styles.welcomeTablet]}>Bienvenue !</Text>
             <Text style={styles.welcomeSub}>{connectingKnownAccount ? rememberedAccount.name : "Associez votre accès FleetEnergy à cet appareil."}</Text>
 
-            {!connectingKnownAccount && <>
+            {!connectingKnownAccount && !validPairingCode && <>
 
             <TouchableOpacity onPress={() => { setUseLicense(current => !current); setNumber(""); }} accessibilityRole="button">
               <Text style={styles.pairLabel}>{useLicense ? "Utiliser le téléphone" : "Utiliser le permis"}</Text>
@@ -123,6 +139,7 @@ const LoginScreen = () => {
             <View style={styles.inputWrap}>
               <Feather name="lock" size={18} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
+                ref={passwordInput}
                 style={[styles.input, styles.inputWithToggle]}
                 placeholder="Votre mot de passe"
                 placeholderTextColor="#64748b"
@@ -130,6 +147,8 @@ const LoginScreen = () => {
                 secureTextEntry={!showPassword}
                 value={password}
                 onChangeText={setPassword}
+                onSubmitEditing={() => { if (ready && !loading) onSubmit(); }}
+                returnKeyType="go"
               />
               <TouchableOpacity style={styles.eyeToggle} accessibilityRole="button"
                 accessibilityLabel={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
@@ -138,6 +157,7 @@ const LoginScreen = () => {
               </TouchableOpacity>
             </View>
 
+            {!connectingKnownAccount && validPairingCode && <Text style={styles.welcomeSub}>QR d’association reconnu. Saisis ton mot de passe pour terminer.</Text>}
             {!!error && <Text style={styles.error}>{error}</Text>}
 
             <TouchableOpacity
@@ -161,15 +181,15 @@ const LoginScreen = () => {
             )}
             {!connectingKnownAccount && <>
             <TouchableOpacity style={styles.pairButton} onPress={openScanner} disabled={loading}>
-              <Text style={styles.pairLabel}>{pairingCode ? "Code d’association renseigné" : "Associer ce téléphone"}</Text>
+              <Text style={styles.pairLabel}>{validPairingCode ? "Scanner un autre QR" : "Associer ce téléphone"}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.pairButton} onPress={() => setEnterCode(!enterCode)} disabled={loading}>
               <Text style={styles.pairLabel}>Saisir le code d’association</Text>
             </TouchableOpacity>
-            {enterCode && <TextInput style={styles.input} value={pairingCode} onChangeText={value => setPairingCode(value.trim())}
+            {enterCode && <TextInput style={styles.input} value={pairingCode} onChangeText={value => setPairingCode(value.trim().toLowerCase())}
               accessibilityLabel="Code d’association" placeholder="Code fourni par l’administrateur" placeholderTextColor="#64748b"
               autoCapitalize="none" autoCorrect={false} maxLength={64} />}
-            <Text style={styles.welcomeSub}>Lors de la première connexion, scanne le QR code fourni par ton administrateur.</Text>
+            {!validPairingCode && <Text style={styles.welcomeSub}>Scanne le QR fourni par ton administrateur. Le mot de passe reste nécessaire.</Text>}
             </>}
           </View>
         </View>

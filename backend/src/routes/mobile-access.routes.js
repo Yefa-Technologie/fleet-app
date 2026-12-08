@@ -35,7 +35,10 @@ const setupSchema = z.object({
 const loginSchema = z.object({
   phone: phoneNumber.optional(), licenseNo: licenseNumber.optional(), accountId: z.string().min(1).max(128).optional(),
   password: mobilePassword, credential: secret, pairing: z.boolean(),
-}).refine(({ phone, licenseNo, accountId, pairing }) => [phone, licenseNo, accountId].filter(Boolean).length === 1 && !(pairing && accountId));
+}).refine(({ phone, licenseNo, accountId, pairing }) => {
+  if (pairing) return !accountId && !(phone && licenseNo);
+  return [phone, licenseNo, accountId].filter(Boolean).length === 1;
+});
 const deviceLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 8,
@@ -99,7 +102,7 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
   const credentialHash = hashSecret(credential);
   try {
     const access = await prisma.mobileAccess.findUnique({
-      where: accountId ? { id: accountId } : phone ? { phone } : { licenseNo },
+      where: accountId ? { id: accountId } : phone ? { phone } : licenseNo ? { licenseNo } : { pairingHash: credentialHash },
       include: { driverUser: true },
     });
     if (!access || !mobileRoles.includes(access.role) || !activeMobileDriver(access)) return denied();
