@@ -24,12 +24,12 @@ const CompanyHeader = ({ subtitle, showAccount = true }) => {
       style={[styles.header, isTablet && styles.headerTablet]}
     >
       <View style={styles.companyRow}>
-        <FleetMark style={styles.fleetMark} />
+        {company.logoUrl ? <Image source={{ uri: company.logoUrl }} style={[styles.logo, isTablet && styles.logoTablet]} resizeMode="contain" /> : null}
         <View style={[styles.left, isTablet && styles.leftTablet]}>
           <Text style={[styles.name, isTablet && styles.nameTablet]}>{company.name || "FLEETENERGY"}</Text>
           <Text style={[styles.tagline, isTablet && styles.taglineTablet]}>{subtitle || company.tagline || "Espace Chauffeur"}</Text>
         </View>
-        {company.logoUrl ? <Image source={{ uri: company.logoUrl }} style={[styles.logo, isTablet && styles.logoTablet]} resizeMode="contain" /> : null}
+        <FleetMark style={styles.fleetMark} />
         {user && <AlertsButton />}
       </View>
       {showAccount && user && (
@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
-  fleetMark: { marginRight: 9 },
+  fleetMark: { marginRight: 6, flexShrink: 0 },
   companyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   account: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 10, padding: 8, borderRadius: 10, backgroundColor: "#0f245e66" },
   accountText: { flex: 1 },
@@ -96,6 +96,8 @@ const styles = StyleSheet.create({
   logo: {
     width: 42,
     height: 42,
+    marginRight: 8,
+    flexShrink: 0,
     borderRadius: 8,
     backgroundColor: "#ffffff",
     borderWidth: 1,
