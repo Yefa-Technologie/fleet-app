@@ -17,7 +17,7 @@ function vehicleIdsFor(scope, user) {
 
 router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
   try {
-    const [vehicles, accounts] = await Promise.all([
+    const [vehicles, accounts, mobileDrivers] = await Promise.all([
       prisma.vehicle.findMany({ orderBy: { plate: "asc" }, select: {
         id: true, plate: true, make: true, model: true, fuelType: true, odometerKm: true, status: true,
       } }),
@@ -25,8 +25,10 @@ router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
         isActive: true, assignedVehicleId: { not: null },
         OR: [{ role: "DRIVER" }, { roles: { has: "DRIVER" } }],
       }, orderBy: { updatedAt: "desc" }, select: {
-        assignedVehicleId: true, name: true, licenseNo: true, mobileAccess: { select: { phone: true } },
+        assignedVehicleId: true, name: true, licenseNo: true,
       } }),
+      prisma.mobileAccess.findMany({ where: { role: "DRIVER", assignedVehicleId: { not: null }, devices: { some: {} } },
+        orderBy: { id: "asc" }, select: { assignedVehicleId: true, name: true, phone: true } }),
     ]);
     const licenses = accounts.flatMap(account => account.licenseNo ? [account.licenseNo] : []);
     const drivers = licenses.length ? await prisma.driver.findMany({
@@ -34,9 +36,12 @@ router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
     }) : [];
     const phones = new Map(drivers.map(driver => [driver.licenseNo, driver.phone]));
     const byVehicle = new Map();
+    for (const driver of mobileDrivers) {
+      if (!byVehicle.has(driver.assignedVehicleId)) byVehicle.set(driver.assignedVehicleId, { name: driver.name, phone: driver.phone });
+    }
     for (const account of accounts) {
       if (!byVehicle.has(account.assignedVehicleId)) {
-        byVehicle.set(account.assignedVehicleId, { name: account.name, phone: account.mobileAccess?.phone || phones.get(account.licenseNo) || null });
+        byVehicle.set(account.assignedVehicleId, { name: account.name, phone: phones.get(account.licenseNo) || null });
       }
     }
     res.json(vehicles.map(vehicle => ({ ...vehicle, driver: byVehicle.get(vehicle.id) || null })));

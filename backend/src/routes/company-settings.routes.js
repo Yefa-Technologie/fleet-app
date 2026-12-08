@@ -195,6 +195,7 @@ router.post("/reset-database", auth(["SUPER_ADMIN"]), resetLimiter, async (req, 
       await tx.maintenance.deleteMany();
       await tx.insurancePolicy.deleteMany();
       await tx.inspection.deleteMany();
+      await tx.mobileAccess.deleteMany();
       await tx.user.deleteMany({ where: { id: { not: userId } } });
       await tx.driver.deleteMany();
       await tx.vehicle.deleteMany();

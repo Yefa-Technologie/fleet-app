@@ -3,7 +3,7 @@
     "name": "FLEETENERGY Driver",
     "slug": "fleetenergy-driver",
     "scheme": "fleetenergydriver",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "jsEngine": "hermes",
@@ -20,7 +20,7 @@
         "backgroundColor": "#1d4ed8",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
-      "versionCode": 8
+      "versionCode": 9
     },
     "ios": {
       "bundleIdentifier": "com.fleetenergy.driver",

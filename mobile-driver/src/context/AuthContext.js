@@ -122,8 +122,10 @@ export const AuthProvider = ({ children }) => {
     setError("");
     const origin = connectionRef.current;
     const apiUrl = getServerApiUrl(origin.server);
+    const digits = phone.replace(/[\s().-]/g, "").replace(/^00/, "+");
+    phone = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
     const credential = pairingCode || await getDeviceCredential(apiUrl, phone);
-    if (!credential) throw new Error("Associe d’abord ce téléphone avec le QR code généré dans ton profil FleetEnergy web.");
+    if (!credential) throw new Error("Associe d’abord ce téléphone avec le QR code fourni depuis Association mobile sur FleetEnergy web.");
     if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
     const response = await authApi.login(phone, password, credential, Boolean(pairingCode));
     const nextToken = response?.data?.token;
@@ -134,7 +136,7 @@ export const AuthProvider = ({ children }) => {
     }
 
     if (!hasAllowedRole(nextUser)) {
-      throw new Error("Ton compte n’a pas accès à l’application mobile.");
+      throw new Error("Cet accès mobile ne donne pas accès à l’application mobile.");
     }
     const mobileUser = normalizeMobileUser(nextUser);
     if (response.data.deviceSecret) await setDeviceCredential(apiUrl, phone, response.data.deviceSecret);

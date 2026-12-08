@@ -311,7 +311,7 @@
           </div>
 
           <!-- Administration -->
-          <div v-if="canManageUsers" class="nav-section">
+          <div v-if="canManageUsers || canPairMobile(auth.user)" class="nav-section">
             <div class="nav-section-title">
               <span>Administration</span>
               <span class="section-icon">👥</span>
@@ -332,6 +332,16 @@
                 </svg>
               </div>
               <span class="nav-label">Utilisateurs</span>
+            </RouterLink>
+            <RouterLink v-if="canPairMobile(auth.user)" :to="{ name: 'MobilePairing' }" class="nav-item"
+              :class="{ active: $route.name === 'MobilePairing' }" @click="closeMenu">
+              <div class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="7" y="2" width="10" height="20" rx="2" />
+                  <path d="M11 18h2" />
+                </svg>
+              </div>
+              <span class="nav-label">Association mobile</span>
             </RouterLink>
             <RouterLink
               v-if="canManageCompanySettings"
@@ -385,16 +395,7 @@
               </div>
               <span class="nav-label">Mon Profil</span>
             </RouterLink>
-            <RouterLink v-if="canPairMobile(auth.user)" :to="{ name: 'MobilePairing' }" class="nav-item"
-              :class="{ active: $route.name === 'MobilePairing' }" @click="closeMenu">
-              <div class="nav-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <rect x="7" y="2" width="10" height="20" rx="2" />
-                  <path d="M11 18h2" />
-                </svg>
-              </div>
-              <span class="nav-label">Association mobile</span>
-            </RouterLink>
+
 
             <RouterLink
               v-if="canManageCompanySettings"

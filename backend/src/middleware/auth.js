@@ -3,6 +3,31 @@ import { prisma } from "../prisma.js";
 import { extractAssignedStationIds } from "../utils/userScope.js";
 import { getRolePermission, isDeveloperAccount } from "../services/role-permissions.js";
 
+import { mobileProfile } from "../utils/mobileProfile.js";
+
+const mobileReadPaths = new Set([
+  "/api/auth/me", "/api/mobile/fleet", "/api/mobile/alerts",
+  "/api/company-settings", "/api/company-settings/fuel-prices",
+  "/api/dashboard", "/api/vehicles", "/api/insurance", "/api/inspections", "/api/maintenance",
+  "/api/fuel/dispenses", "/api/fuel/dispenses/station-context", "/api/fuel/dispenses/vehicles-catalog",
+]);
+
+async function authorizeMobile(req, res, next, payload, requiredRoles) {
+  const device = await prisma.mobileDevice.findFirst({
+    where: { id: payload.mobileDeviceId, accessId: payload.userId }, include: { access: true },
+  });
+  if (!device || device.access.role === "VIEWER") return res.status(401).json({ message: "Appareil révoqué. Associez-le de nouveau." });
+  const profile = mobileProfile(device.access);
+  const path = (req.baseUrl + req.path).replace(/\/$/, "");
+  const canRead = ["GET", "HEAD"].includes(req.method) && mobileReadPaths.has(path);
+  const canRecordDispense = req.method === "POST" && path === "/api/fuel/dispenses" && profile.role === "STATION_MANAGER";
+  if ((!canRead && !canRecordDispense) || (requiredRoles.length && !requiredRoles.includes(profile.role))) {
+    return res.status(403).json({ message: "Accès indisponible dans FleetEnergy mobile." });
+  }
+  req.user = { ...profile, userId: profile.id, mobileDeviceId: device.id, mobileProfile: profile };
+  next();
+}
+
 export function auth(requiredRoles = []) {
   return async (req, res, next) => {
     const header = req.headers.authorization || "";
@@ -12,6 +37,7 @@ export function auth(requiredRoles = []) {
     try {
       const jwtSecret = process.env.JWT_SECRET || "votre-secret-jwt-super-securise";
       const payload = jwt.verify(token, jwtSecret);
+      if (payload.mobileDeviceId) return await authorizeMobile(req, res, next, payload, requiredRoles);
       const user = await prisma.user.findUnique({
         where: { id: payload.userId },
         select: {
@@ -43,19 +69,6 @@ export function auth(requiredRoles = []) {
         assignedStationId: user.assignedStationId || null,
         assignedStationIds: extractAssignedStationIds(user),
       };
-
-      if (payload.mobileDeviceId) {
-        const device = await prisma.mobileDevice.findFirst({
-          where: { id: payload.mobileDeviceId, userId: user.id }, select: { id: true },
-        });
-        if (!device) return res.status(401).json({ message: "Appareil révoqué. Associez-le de nouveau." });
-        req.user.mobileDeviceId = device.id;
-        const canRecordDispense = req.method === "POST" && req.baseUrl === "/api/fuel/dispenses" &&
-          req.path === "/" && allRoles.includes("STATION_MANAGER");
-        if (!["GET", "HEAD"].includes(req.method) && !canRecordDispense) {
-          return res.status(403).json({ message: "Cette opération doit être effectuée dans FleetEnergy web." });
-        }
-      }
 
       if (requiredRoles.length && !requiredRoles.some((r) => allRoles.includes(r))) {
         return res.status(403).json({ message: "Forbidden" });

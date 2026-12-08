@@ -144,7 +144,7 @@ const LoginScreen = () => {
             {enterCode && <TextInput style={styles.input} value={pairingCode} onChangeText={value => setPairingCode(value.trim())}
               accessibilityLabel="Code d’association" placeholder="Code du profil web" placeholderTextColor="#64748b"
               autoCapitalize="none" autoCorrect={false} maxLength={64} />}
-            <Text style={styles.welcomeSub}>Le QR code se génère dans Mon Profil sur FleetEnergy web.</Text>
+            <Text style={styles.welcomeSub}>Lors de la première connexion, scanne le QR code fourni depuis Association mobile sur FleetEnergy web.</Text>
           </View>
         </View>
         </ScrollView>

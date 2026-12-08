@@ -18,7 +18,7 @@ export const buildUserScope = async (authUser) => {
     return { role: null, assignedVehicleId: null, assignedStationIds: [], allowedVehicleIds: [] };
   }
 
-  const user = await prisma.user.findUnique({
+  const user = authUser.mobileProfile || await prisma.user.findUnique({
     where: { id: authUser.userId },
     select: {
       role: true,

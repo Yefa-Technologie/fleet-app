@@ -34,7 +34,7 @@ Ouvre **Serveur** sur l’écran de connexion ou dans **Profil**.
 - **Production** est sélectionné par défaut et utilise `https://fleet.yefa-technologie.org/api`.
 - **Local** utilise l’adresse saisie. Sur un téléphone connecté au même réseau que le PC, saisis par exemple `http://192.168.1.20:3000` avec l’adresse IP réelle du PC. Dans l’émulateur Android, utilise `http://10.0.2.2:3000`. L’application ajoute `/api` si besoin.
 
-Le réglage est mémorisé sur l’appareil. Un changement de serveur ferme la session. Connecte-toi avec un compte du serveur sélectionné.
+Le réglage est mémorisé sur l’appareil. Un changement de serveur ferme la session. Connecte-toi avec les identifiants mobiles configurés sur le serveur sélectionné.
 
 ## Lancer en dev
 
@@ -75,5 +75,5 @@ eas build -p ios
 
 ## Sécurité côté rôle
 
-Le mot de passe mobile de quatre caractères minimum est distinct du mot de passe web. Le QR code expire après cinq minutes et ne sert qu’une fois. Révoque les appareils perdus depuis le profil web.
+Dans FleetEnergy web, ouvre **Administration → Association mobile** pour créer un accès mobile avec un numéro de téléphone et un mot de passe de quatre lettres ou chiffres minimum. À la première connexion, saisis ces identifiants et scanne le QR code à usage unique valable cinq minutes. Révoque un appareil perdu depuis la même page.
 Le backend vérifie l’accès au parc, au contact des chauffeurs et aux alertes selon le rôle. Le bouton d’appel ouvre le composeur du téléphone.

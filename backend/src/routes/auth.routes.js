@@ -484,6 +484,7 @@ router.get('/verify', (req, res) => {
 
 // Mon profil
 router.get('/me', auth(), async (req, res) => {
+  if (req.user.mobileProfile) return res.json({ success: true, user: req.user.mobileProfile });
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
