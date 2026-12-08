@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import FleetBackground, { FleetMark } from "../components/FleetBackground";
+import FleetBackground, { FleetMark, YefaMark } from "../components/FleetBackground";
 import Screen from "../components/Screen";
 import ServerSettings from "../components/ServerSettings";
 import { useAuth } from "../context/AuthContext";
@@ -88,14 +88,17 @@ const LoginScreen = ({ navigation }) => {
       </Modal>
       <KeyboardAvoidingView style={styles.root} behavior="padding" keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}>
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={styles.brandBar}>
+          <View style={styles.brandIdentity}>
+            <FleetMark style={isTablet ? styles.fleetMarkTablet : styles.fleetMark} />
+            <Text style={styles.brandName}>FleetEnergy</Text>
+          </View>
+          <YefaMark style={isTablet ? styles.yefaMarkTablet : styles.yefaMark} />
+        </View>
         <View style={[styles.shell, isTablet && styles.shellTablet]}>
           <View style={[styles.hero, isTablet && styles.heroTablet]}>
             <FleetBackground />
             <View style={styles.heroTop}>
-              <View style={styles.brandChip}>
-                <FleetMark style={styles.loginMark} />
-                <Text style={styles.brandChipText}>FLEETENERGY</Text>
-              </View>
               <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); setChoosePassword(false); }} />
             </View>
             <Text style={[styles.heroTitle, isTablet && styles.heroTitleTablet]}>Système de Gestion</Text>
@@ -224,6 +227,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 12,
   },
+  brandBar: { width: "100%", maxWidth: 1120, alignSelf: "center", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 6, marginBottom: 8 },
+  brandIdentity: { flexDirection: "row", alignItems: "center", gap: 8 },
+  brandName: { color: "#173b78", fontSize: 17, fontWeight: "800" },
+  fleetMark: { width: 45, height: 45 },
+  fleetMarkTablet: { width: 70, height: 70 },
+  yefaMark: { width: 78, height: 58 },
+  yefaMarkTablet: { width: 110, height: 82 },
   shell: {
     flex: 1,
     width: "100%",
@@ -238,7 +248,7 @@ const styles = StyleSheet.create({
   },
   shellTablet: {
     flexDirection: "row",
-    minHeight: 620,
+    minHeight: 540,
   },
   hero: {
     backgroundColor: "#dde3f7",
@@ -252,23 +262,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 24,
   },
-  heroTop: { width: "100%", flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  brandChip: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    borderWidth: 1,
-    borderColor: "#c7d2fe",
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  brandChipText: {
-    color: "#4338ca",
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-  },
-  loginMark: { width: 25, height: 25 },
+  heroTop: { width: "100%", alignItems: "flex-end" },
   heroTitle: {
     marginTop: 10,
     fontSize: 24,
