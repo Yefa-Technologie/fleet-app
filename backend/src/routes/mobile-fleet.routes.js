@@ -48,6 +48,46 @@ router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
+
+function consumptionFor(vehicle, fills) {
+  const norm = getVehicleConsumptionNorm(vehicle, 12);
+  const first = fills[0];
+  const last = fills.at(-1);
+  const distance = first && last ? Math.max(0, last.odometerKm - first.odometerKm) : 0;
+  const liters = fills.reduce((total, fill) => total + fill.liters, 0);
+  const rate = distance > 0 ? 100 * (liters - first.liters) / distance : null;
+  return { norm, distance, liters, rate };
+}
+
+router.get("/fleet/:id", auth(supervisorRoles), async (req, res, next) => {
+  try {
+    const now = new Date();
+    const from = new Date(now.getTime() - 30 * dayMs);
+    const vehicle = await prisma.vehicle.findUnique({
+      where: { id: req.params.id },
+      include: {
+        fuelDispenses: { take: 50, orderBy: [{ dispensedAt: "desc" }, { id: "desc" }],
+          include: { station: { select: { name: true } }, driver: { select: { fullName: true } } } },
+        insurances: { take: 50, orderBy: [{ endAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+          include: { insurer: { select: { name: true } } } },
+        inspections: { take: 50, orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
+        maintenances: { take: 50, orderBy: [{ createdAt: "desc" }, { id: "desc" }] },
+        assignments: { take: 50, orderBy: [{ startDate: "desc" }, { id: "desc" }],
+          select: { id: true, startDate: true, endDate: true, driver: { select: { fullName: true } } } },
+        userHistory: { take: 50, orderBy: [{ assignedAt: "desc" }, { id: "desc" }],
+          select: { id: true, assignedAt: true, unassignedAt: true, userName: true, user: { select: { name: true } } } },
+      },
+    });
+    if (!vehicle) return res.status(404).json({ message: "Véhicule introuvable." });
+    const fills = await prisma.fuelDispense.findMany({
+      where: { vehicleId: vehicle.id, dispensedAt: { gte: from, lte: now } },
+      orderBy: [{ dispensedAt: "asc" }, { id: "asc" }],
+      select: { liters: true, odometerKm: true },
+    });
+    res.json({ ...vehicle, consumption: consumptionFor(vehicle, fills) });
+  } catch (error) { next(error); }
+});
+
 router.get("/alerts", auth([...supervisorRoles, "DRIVER", "STATION_MANAGER"]), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
@@ -76,7 +116,7 @@ router.get("/alerts", auth([...supervisorRoles, "DRIVER", "STATION_MANAGER"]), a
     const alerts = [];
     function deadline(vehicle, type, id, title, date) {
       if (!date || date > until) return;
-      alerts.push({ id: `${type}:${id}:${date.toISOString()}`, title, detail: vehicle.plate, date, urgent: date < now });
+      alerts.push({ id: `${type}:${id}:${date.toISOString()}`, title, vehicleId: vehicle.id, detail: vehicle.plate, date, urgent: date < now });
     }
     for (const vehicle of vehicles) {
       const insurance = vehicle.insurances[0];
@@ -90,17 +130,12 @@ router.get("/alerts", auth([...supervisorRoles, "DRIVER", "STATION_MANAGER"]), a
       for (const maintenance of vehicle.maintenances) deadline(vehicle, "maintenance", maintenance.id, "Entretien à réaliser", maintenance.dueAt);
 
       const fills = vehicle.fuelDispenses;
-      const first = fills[0];
-      const last = fills.at(-1);
-      const distance = first && last ? last.odometerKm - first.odometerKm : 0;
-      if (distance > 0) {
-        const rate = 100 * fills.slice(1).reduce((liters, fill) => liters + fill.liters, 0) / distance;
-        const norm = getVehicleConsumptionNorm(vehicle, 12);
-        if (rate > norm * 1.1) alerts.push({
-          id: `consumption:${vehicle.id}:${last.id}`, title: "Dépassement de consommation",
-          detail: `${vehicle.plate} · ${rate.toFixed(1)} L/100 km pour une norme de ${norm}`, urgent: rate > norm * 1.25,
-        });
-      }
+      const { norm, rate } = consumptionFor(vehicle, fills);
+      if (rate !== null && rate > norm * 1.1) alerts.push({
+        id: `consumption:${vehicle.id}:${fills.at(-1).id}`, vehicleId: vehicle.id,
+        title: "Dépassement de consommation",
+        detail: `${vehicle.plate} · ${rate.toFixed(1)} L/100 km pour une norme de ${norm}`, urgent: rate > norm * 1.25,
+      });
     }
     for (const tank of tanks.filter(item => item.currentL <= item.lowAlertL)) {
       alerts.push({ id: `stock:${tank.id}`, title: "Stock de carburant bas", detail: `${tank.station.name} · ${tank.name} · ${tank.currentL} L`, urgent: true });

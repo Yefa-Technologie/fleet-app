@@ -46,14 +46,17 @@ router.get("/vehicles-catalog", auth(), async (req, res, next) => {
   try {
     const scope = await buildUserScope(req.user);
     const q = String(req.query.q || "").trim();
-    const where = { status: "EN_SERVICE" };
+    const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
+    const exact = req.query.exact === "true";
+    const normalizePlate = value => value.toUpperCase().replace(/[\s-]/g, "");
+    const where = { status: "EN_SERVICE", ...(id && { id }) };
 
-    if (q) {
+    if (q && !exact && !id) {
       where.plate = { contains: q, mode: "insensitive" };
     }
 
     if (scope.role === "DRIVER") {
-      where.id = scope.assignedVehicleId || "__none__";
+      where.id = (!id || id === scope.assignedVehicleId) ? scope.assignedVehicleId || "__none__" : "__none__";
     }
 
     const vehicles = await prisma.vehicle.findMany({
@@ -70,7 +73,7 @@ router.get("/vehicles-catalog", auth(), async (req, res, next) => {
       },
     });
 
-    res.json(vehicles);
+    res.json(exact && q && !id ? vehicles.filter(vehicle => normalizePlate(vehicle.plate) === normalizePlate(q)) : vehicles);
   } catch (e) {
     console.error("Erreur GET /vehicles-catalog:", e);
     next(e);

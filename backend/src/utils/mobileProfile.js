@@ -1,3 +1,5 @@
+import { prisma } from "../prisma.js";
+
 export function mobileProfile(access) {
   return {
     id: access.id,
@@ -11,4 +13,14 @@ export function mobileProfile(access) {
     assignedStationId: access.assignedStationId,
     assignedStationIds: access.assignedStationId ? [access.assignedStationId] : [],
   };
+}
+
+export async function mobileProfileWithVehicle(profile) {
+  const assignedVehicle = profile.assignedVehicleId
+    ? await prisma.vehicle.findUnique({
+      where: { id: profile.assignedVehicleId },
+      select: { id: true, plate: true, odometerKm: true },
+    })
+    : null;
+  return { ...profile, assignedVehicle };
 }

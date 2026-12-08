@@ -25,6 +25,7 @@ export const authApi = {
 
 export const mobileApi = {
   fleet: () => api.get("/mobile/fleet"),
+  vehicleDetails: (id) => api.get("/mobile/fleet/" + encodeURIComponent(id)),
   alerts: () => api.get("/mobile/alerts"),
 };
 
@@ -46,8 +47,8 @@ export const stationApi = {
   // Contexte de la station (infos station + cuves + ravitaillements du jour)
   context: () => api.get("/fuel/dispenses/station-context"),
   // Recherche d'un véhicule par plaque
-  searchVehicle: (plate) =>
-    api.get(`/fuel/dispenses/vehicles-catalog?q=${encodeURIComponent(plate)}`),
+  searchVehicle: ({ plate, id, exact }) =>
+    api.get("/fuel/dispenses/vehicles-catalog", { params: { q: plate, id, exact } }),
   // Enregistrer un ravitaillement
   createDispense: (data) => api.post("/fuel/dispenses", data),
 };

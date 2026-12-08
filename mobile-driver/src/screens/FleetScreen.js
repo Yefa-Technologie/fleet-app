@@ -4,9 +4,14 @@ import { useFocusEffect } from "@react-navigation/native";
 import Screen from "../components/Screen";
 import CompanyHeader from "../components/CompanyHeader";
 import Card from "../components/Card";
+import FleetVehicleDetails from "./FleetVehicleDetails";
+import { useAlerts } from "../context/AlertsContext";
 import { mobileApi } from "../services/api";
 
 export default function FleetScreen() {
+  const { alerts } = useAlerts();
+  const [selected, setSelected] = useState(null);
+  const closeDetails = useCallback(() => setSelected(null), []);
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -32,6 +37,8 @@ export default function FleetScreen() {
     Linking.openURL("tel:" + number).catch(() => Alert.alert("Impossible d’ouvrir le composeur."));
   }
 
+  if (selected) return <FleetVehicleDetails vehicle={selected} onClose={closeDetails} />;
+
   return (
     <Screen refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}>
       <CompanyHeader subtitle={`Supervision du parc · ${items.length} véhicules`} />
@@ -45,6 +52,11 @@ export default function FleetScreen() {
           <Text style={styles.detail}>{vehicle.odometerKm.toLocaleString("fr-FR")} km · {vehicle.status.replaceAll("_", " ").toLowerCase()}</Text>
           <View style={styles.actions}>
             <Text style={styles.detail}>{vehicle.driver?.name || "Aucun chauffeur affecté"}</Text>
+            <TouchableOpacity style={styles.button} onPress={() => setSelected(vehicle)} accessibilityRole="button">
+              <Text style={styles.buttonText}>
+                Fiche véhicule{alerts.some(alert => alert.vehicleId === vehicle.id) ? " · Alertes" : ""}
+              </Text>
+            </TouchableOpacity>
             {vehicle.driver?.phone && <TouchableOpacity style={styles.button} onPress={() => callDriver(vehicle.driver.phone)} accessibilityRole="button">
               <Text style={styles.buttonText}>Appeler le chauffeur</Text>
             </TouchableOpacity>}

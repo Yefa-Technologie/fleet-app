@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import { prisma } from '../prisma.js';
 import { auth, authPermission } from '../middleware/auth.js';
 import { extractAssignedStationIds } from '../utils/userScope.js';
+import { mobileProfileWithVehicle } from '../utils/mobileProfile.js';
 
 const router = express.Router();
 const getJwtSecret = () => process.env.JWT_SECRET || 'votre-secret-jwt-super-securise';
@@ -484,8 +485,8 @@ router.get('/verify', (req, res) => {
 
 // Mon profil
 router.get('/me', auth(), async (req, res) => {
-  if (req.user.mobileProfile) return res.json({ success: true, user: req.user.mobileProfile });
   try {
+    if (req.user.mobileProfile) return res.json({ success: true, user: await mobileProfileWithVehicle(req.user.mobileProfile) });
     const user = await prisma.user.findUnique({
       where: { id: req.user.userId },
       include: USER_INCLUDE,

@@ -63,7 +63,7 @@ const ProfileScreen = () => {
       <DeviceLock />
 
       {/* ── Modal QR code ────────────────────────────────────────────── */}
-      {isDriver && (
+      {isDriver && user?.assignedVehicleId && (
         <Modal visible={showQR} transparent animationType="fade" onRequestClose={() => setShowQR(false)}>
           <TouchableOpacity style={qrStyles.overlay} activeOpacity={1} onPress={() => setShowQR(false)}>
             <View style={qrStyles.modal}>
@@ -116,7 +116,7 @@ const ProfileScreen = () => {
       )}
 
       {/* ── Bouton QR si pas de véhicule assigné mais chauffeur ──────── */}
-      {isDriver && !user?.assignedVehicle?.plate && (
+      {isDriver && user?.assignedVehicleId && !user.assignedVehicle?.plate && (
         <TouchableOpacity style={styles.qrBtnFull} onPress={() => setShowQR(true)}>
           <Ionicons name="qr-code-outline" size={20} color="#1d4ed8" />
           <Text style={styles.qrBtnFullText}>Afficher mon QR code</Text>

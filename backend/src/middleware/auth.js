@@ -19,7 +19,8 @@ async function authorizeMobile(req, res, next, payload, requiredRoles) {
   if (!device || device.access.role === "VIEWER") return res.status(401).json({ message: "Appareil révoqué. Associez-le de nouveau." });
   const profile = mobileProfile(device.access);
   const path = (req.baseUrl + req.path).replace(/\/$/, "");
-  const canRead = ["GET", "HEAD"].includes(req.method) && mobileReadPaths.has(path);
+  const fleetDetails = req.baseUrl === "/api/mobile" && req.route.path === "/fleet/:id";
+  const canRead = ["GET", "HEAD"].includes(req.method) && (mobileReadPaths.has(path) || fleetDetails);
   const canRecordDispense = req.method === "POST" && path === "/api/fuel/dispenses" && profile.role === "STATION_MANAGER";
   if ((!canRead && !canRecordDispense) || (requiredRoles.length && !requiredRoles.includes(profile.role))) {
     return res.status(403).json({ message: "Accès indisponible dans FleetEnergy mobile." });

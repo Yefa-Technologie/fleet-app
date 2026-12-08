@@ -3,7 +3,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { mobileProfile } from "../utils/mobileProfile.js";
+import { mobileProfile, mobileProfileWithVehicle } from "../utils/mobileProfile.js";
 import { auth } from "../middleware/auth.js";
 import { prisma } from "../prisma.js";
 import { buildToken } from "./auth.routes.js";
@@ -114,6 +114,7 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
     if (!pairing && !device) return denied();
     if (!(await bcrypt.compare(password, access.passwordHash))) return denied();
 
+    const profile = await mobileProfileWithVehicle(mobileProfile(access));
     let deviceSecret;
     if (pairing) {
       deviceSecret = newSecret();
@@ -130,7 +131,7 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
     }
     res.set("Cache-Control", "no-store").json({
       token: buildToken(access, device.id),
-      user: mobileProfile(access),
+      user: profile,
       ...(deviceSecret ? { deviceSecret } : {}),
     });
   } catch (error) { next(error); }

@@ -9,6 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -27,6 +28,7 @@ const MODE_MANUAL = "manual";
 
 // ─── Écran principal ──────────────────────────────────────────────────────────
 const StationHomeScreen = ({ navigation }) => {
+  const isFocused = useIsFocused();
   const { width } = useWindowDimensions();
   const { user, refreshTick } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
@@ -58,57 +60,62 @@ const StationHomeScreen = ({ navigation }) => {
     loadContext();
   }, [refreshTick]);
 
-  // ── Identification du véhicule par plaque ──────────────────────────────────
-  const identifyVehicle = async (searchPlate) => {
-    if (!searchPlate.trim()) return;
+
+  const lookupPending = useRef(false);
+
+  const identifyVehicle = async ({ plate: searchPlate, id, exact = false }) => {
+    if (!context || lookupPending.current || (!id && !searchPlate?.trim())) return;
+    lookupPending.current = true;
     setSearching(true);
     try {
-      const res = await stationApi.searchVehicle(searchPlate.trim());
-      const vehicles = res.data || [];
-      if (vehicles.length === 0) {
-        Alert.alert("Véhicule introuvable", `Aucun véhicule en service avec la plaque "${searchPlate}".`);
-        setScanned(false);
+      const params = { plate: searchPlate?.trim(), id, exact: true };
+      let { data: vehicles } = await stationApi.searchVehicle(params);
+      if (!exact && !vehicles.length) {
+        ({ data: vehicles } = await stationApi.searchVehicle({ ...params, exact: false }));
+      }
+      if (vehicles.length !== 1) {
+        Alert.alert(vehicles.length ? "Plusieurs véhicules trouvés" : "Véhicule introuvable",
+          vehicles.length ? "Saisissez la plaque complète." : "Vérifiez que ce véhicule est enregistré et en service.");
         return;
       }
-      // Prendre le premier résultat exact ou le premier de la liste
-      const vehicle = vehicles.find(
-        (v) => v.plate.toLowerCase() === searchPlate.trim().toLowerCase()
-      ) || vehicles[0];
-
-      navigation.navigate("DispenseForm", { vehicle, context });
+      navigation.navigate("DispenseForm", { vehicle: vehicles[0], context });
       setPlate("");
-      setScanned(false);
-    } catch (e) {
+    } catch {
       Alert.alert("Erreur", "Impossible de rechercher le véhicule.");
-      setScanned(false);
     } finally {
+      lookupPending.current = false;
+      setScanned(false);
       setSearching(false);
     }
   };
 
-  // ── Handler QR code scanné ─────────────────────────────────────────────────
-  const handleBarcode = useCallback(
-    ({ data }) => {
-      if (scanned || searching) return;
-      setScanned(true);
+  const handleBarcode = ({ data }) => {
+    if (scanned || lookupPending.current || !context) return;
+    const raw = typeof data === "string" ? data.trim() : "";
+    let identifier;
+    if (raw.startsWith("{")) {
       try {
-        const payload = JSON.parse(data);
-        if (payload?.type === QR_TYPE && payload?.plate) {
-          identifyVehicle(payload.plate);
-        } else if (typeof data === "string" && data.length >= 3) {
-          // QR simple contenant juste la plaque
-          identifyVehicle(data);
-        } else {
-          Alert.alert("QR invalide", "Ce QR code n'est pas reconnu.");
-          setScanned(false);
+        const payload = JSON.parse(raw);
+        if (payload.type === QR_TYPE) {
+          if (typeof payload.vehicleId === "string" && payload.vehicleId.trim()) identifier = { id: payload.vehicleId.trim() };
+          else if (typeof payload.plate === "string" && payload.plate.trim()) identifier = { plate: payload.plate.trim() };
         }
       } catch {
-        // Pas du JSON → peut-être juste une plaque en texte brut
-        identifyVehicle(data);
+        // Le code ne contient pas un objet JSON valide.
       }
-    },
-    [scanned, searching, context]
-  );
+    } else if (/^[A-Za-z0-9][A-Za-z0-9 -]{1,28}[A-Za-z0-9]$/.test(raw)) {
+      identifier = { plate: raw };
+    }
+    if (!identifier) {
+      lookupPending.current = true;
+      setScanned(true);
+      Alert.alert("QR véhicule invalide", "Scannez le QR d’un chauffeur affecté à un véhicule.",
+        [{ text: "Réessayer", onPress: () => { lookupPending.current = false; setScanned(false); } }]);
+      return;
+    }
+    setScanned(true);
+    identifyVehicle({ ...identifier, exact: true });
+  };
 
   // ─── Rendu ────────────────────────────────────────────────────────────────
   const stationName = context?.station?.name || user?.name || "Ma station";
@@ -218,7 +225,7 @@ const StationHomeScreen = ({ navigation }) => {
                     style={StyleSheet.absoluteFillObject}
                     facing="back"
                     barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                    onBarcodeScanned={scanned ? undefined : handleBarcode}
+                    onBarcodeScanned={scanned || !context || !isFocused ? undefined : handleBarcode}
                   />
                   {/* Cadre de scan */}
                   <View style={styles.scanFrame}>
@@ -264,12 +271,12 @@ const StationHomeScreen = ({ navigation }) => {
                     autoCapitalize="characters"
                     autoCorrect={false}
                     returnKeyType="search"
-                    onSubmitEditing={() => identifyVehicle(plate)}
+                    onSubmitEditing={() => identifyVehicle({ plate })}
                   />
                 </View>
                 <TouchableOpacity
                   style={[styles.searchBtn, (!plate.trim() || searching) && styles.searchBtnDisabled]}
-                  onPress={() => identifyVehicle(plate)}
+                  onPress={() => identifyVehicle({ plate })}
                   disabled={!plate.trim() || searching}
                 >
                   {searching ? (
