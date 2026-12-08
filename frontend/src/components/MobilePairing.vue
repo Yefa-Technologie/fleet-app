@@ -1,41 +1,46 @@
 <template>
   <section class="mobile-pairing">
     <h1>Association mobile</h1>
-    <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit son numéro de téléphone ou de permis et le mot de passe ci-dessous, puis scanne le QR code.</p>
-    <form @submit.prevent="createCode">
-      <label>Nom affiché <input v-model.trim="name" maxlength="120" required /></label>
-      <label>Rôle mobile
-        <select v-model="role" required>
-          <option v-for="(label, key) in roles" :key="key" :value="key">{{ label }}</option>
-        </select>
-      </label>
-      <label v-if="role === 'DRIVER'">Véhicule
-        <select v-model="vehicleId" required>
-          <option disabled value="">Sélectionner un véhicule</option>
-          <option v-for="vehicle in vehicles" :key="vehicle.id" :value="vehicle.id">{{ vehicle.plate }}</option>
-        </select>
-      </label>
-      <label v-if="role === 'STATION_MANAGER'">Station
-        <select v-model="stationId" required>
-          <option disabled value="">Sélectionner une station</option>
-          <option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option>
-        </select>
-      </label>
-      <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" /></label>
-      <label>Numéro de permis
-        <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" :required="role === 'DRIVER'" />
-      </label>
-      <p>Indique au moins un numéro. Le permis est obligatoire pour un chauffeur.</p>
-      <p>Pour un numéro ivoirien, tu peux saisir les dix chiffres. Pour un autre pays, indique le préfixe international.</p>
-      <label>Mot de passe mobile <input v-model="password" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{4,64}" required /></label>
-      <p>Le mot de passe mobile contient au moins quatre lettres ou chiffres.</p>
-      <button type="submit" :disabled="busy">Générer le QR code</button>
-    </form>
+    <button type="button" :aria-expanded="showForm" aria-controls="mobile-pairing-form" :disabled="busy" @click="toggleForm">
+      {{ showForm ? "Masquer le formulaire" : "Associer un appareil" }}
+    </button>
     <p v-if="message" role="status">{{ message }}</p>
-    <div v-if="code" ref="result">
-      <canvas v-show="qrReady" ref="qrCanvas" role="img" aria-label="QR code d’association FleetEnergy"></canvas>
-      <p>Dans FleetEnergy mobile, utilise <strong>{{ pairedIdentifier }}</strong> et scanne le QR code ou saisis le code ci-dessous avant {{ expiry }}. Le code ne fonctionne qu’une fois.</p>
-      <label>Code d’association à copier <input :value="code" readonly @focus="$event.target.select()" /></label>
+    <div id="mobile-pairing-form" v-show="showForm">
+      <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit son numéro de téléphone ou de permis et le mot de passe ci-dessous, puis scanne le QR code.</p>
+      <form @submit.prevent="createCode">
+        <label>Nom affiché <input v-model.trim="name" maxlength="120" required /></label>
+        <label>Rôle mobile
+          <select v-model="role" required>
+            <option v-for="(label, key) in roles" :key="key" :value="key">{{ label }}</option>
+          </select>
+        </label>
+        <label v-if="role === 'DRIVER'">Véhicule
+          <select v-model="vehicleId" required>
+            <option disabled value="">Sélectionner un véhicule</option>
+            <option v-for="vehicle in vehicles" :key="vehicle.id" :value="vehicle.id">{{ vehicle.plate }}</option>
+          </select>
+        </label>
+        <label v-if="role === 'STATION_MANAGER'">Station
+          <select v-model="stationId" required>
+            <option disabled value="">Sélectionner une station</option>
+            <option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option>
+          </select>
+        </label>
+        <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" /></label>
+        <label>Numéro de permis
+          <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" :required="role === 'DRIVER'" />
+        </label>
+        <p>Indique au moins un numéro. Le permis est obligatoire pour un chauffeur.</p>
+        <p>Pour un numéro ivoirien, tu peux saisir les dix chiffres. Pour un autre pays, indique le préfixe international.</p>
+        <label>Mot de passe mobile <input v-model="password" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{4,64}" required /></label>
+        <p>Le mot de passe mobile contient au moins quatre lettres ou chiffres.</p>
+        <button type="submit" :disabled="busy">Générer le QR code</button>
+      </form>
+      <div v-if="code" ref="result">
+        <canvas v-show="qrReady" ref="qrCanvas" role="img" aria-label="QR code d’association FleetEnergy"></canvas>
+        <p>Dans FleetEnergy mobile, utilise <strong>{{ pairedIdentifier }}</strong> et scanne le QR code ou saisis le code ci-dessous avant {{ expiry }}. Le code ne fonctionne qu’une fois.</p>
+        <label>Code d’association à copier <input :value="code" readonly @focus="$event.target.select()" /></label>
+      </div>
     </div>
     <h2>Accès mobiles</h2>
     <p v-if="listError" role="alert">{{ listError }}</p>
@@ -100,7 +105,13 @@ const code = ref("");
 const pairedIdentifier = ref("");
 const expiry = ref("");
 const busy = ref(false);
+const showForm = ref(false);
 const message = ref("");
+
+function toggleForm() {
+  showForm.value = !showForm.value;
+  if (!showForm.value) password.value = "";
+}
 
 async function createCode() {
   if (busy.value) return;
