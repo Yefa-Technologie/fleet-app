@@ -6,6 +6,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useAuth } from "../context/AuthContext";
 import { useCompany } from "../context/CompanyContext";
 import AccountAvatar, { getAccountName, getAccountRoleLabel } from "./AccountAvatar";
+import { FleetMark } from "./FleetBackground";
 import AlertsButton from "./AlertsButton";
 
 const CompanyHeader = ({ subtitle, showAccount = true }) => {
@@ -23,6 +24,7 @@ const CompanyHeader = ({ subtitle, showAccount = true }) => {
       style={[styles.header, isTablet && styles.headerTablet]}
     >
       <View style={styles.companyRow}>
+        <FleetMark style={styles.fleetMark} />
         <View style={[styles.left, isTablet && styles.leftTablet]}>
           <Text style={[styles.name, isTablet && styles.nameTablet]}>{company.name || "FLEETENERGY"}</Text>
           <Text style={[styles.tagline, isTablet && styles.taglineTablet]}>{subtitle || company.tagline || "Espace Chauffeur"}</Text>
@@ -57,6 +59,7 @@ const styles = StyleSheet.create({
     shadowRadius: 12,
     elevation: 4,
   },
+  fleetMark: { marginRight: 9 },
   companyRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   account: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 10, padding: 8, borderRadius: 10, backgroundColor: "#0f245e66" },
   accountText: { flex: 1 },

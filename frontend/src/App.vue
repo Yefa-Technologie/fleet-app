@@ -1,7 +1,8 @@
 <template>
   <SessionTimeoutModal :show="warning" @stay="stayConnected" @logout="sessionLogout" />
 
-  <div class="layout" :class="{ 'sidebar-open': isMenuOpen, 'sidebar-collapsed': !isMenuOpen, 'public-layout': !auth.token }">
+  <RouterView v-if="$route.name === 'UserGuide'" />
+  <div v-else class="layout" :class="{ 'sidebar-open': isMenuOpen, 'sidebar-collapsed': !isMenuOpen, 'public-layout': !auth.token }">
     <!-- Overlay : voile sombre pour fermer le menu sur mobile -->
     <div v-if="isMenuOpen" class="sidebar-overlay" @click="closeMenu"></div>
 
@@ -22,6 +23,12 @@
             <h1 class="brand-title">FLEETENERGY</h1>
           </div>
         </div>
+        <RouterLink v-if="auth.token" :to="{ name: 'UserGuide' }" class="topbar-guide"
+          aria-label="Guide utilisateur" title="Guide utilisateur" @click="closeMenu">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/>
+          </svg>
+        </RouterLink>
       </div>
 
       <div class="topbar-company">
@@ -825,6 +832,17 @@ body { margin: 0; }
   gap: 1rem;
 }
 
+.topbar-guide {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  min-height: 38px;
+  border-radius: 8px;
+  color: #1d4ed8;
+}
+
+.topbar-guide:hover, .topbar-guide:focus-visible { background: #dbeafe; }
+
 .menu-toggle {
   display: block;
   background: none;
@@ -1279,7 +1297,7 @@ body { margin: 0; }
     padding: 0 0.7rem;
   }
 
-  .topbar { grid-template-columns: 84px minmax(0, 1fr) 84px; gap: 4px; }
+  .topbar { grid-template-columns: 116px minmax(0, 1fr) 116px; gap: 4px; }
   .topbar .brand-section, .topbar .brand { gap: 4px; }
   .topbar .brand-text, .topbar-company-text span, .topbar-company-logo { display: none; }
   .topbar-company-text strong { font-size: 0.9rem; }
@@ -1300,6 +1318,11 @@ body { margin: 0; }
   .user-details {
     display: none;
   }
+}
+
+@media (max-width: 420px) {
+  .topbar { grid-template-columns: 84px minmax(0, 1fr) 84px; }
+  .topbar .brand { display: none; }
 }
 
 /* Couleurs des rôles */

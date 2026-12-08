@@ -1,12 +1,13 @@
 import React from "react";
 import { ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import OfflineNotice from "./OfflineNotice";
 import FleetBackground from "./FleetBackground";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const Screen = ({ children, scroll = true, refreshControl }) => {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
-  const content = <View style={[styles.inner, isTablet && styles.innerTablet, !scroll && styles.innerFull]}>{children}</View>;
+  const content = <View style={[styles.inner, isTablet && styles.innerTablet, !scroll && styles.innerFull]}><OfflineNotice />{children}</View>;
   return (
     <SafeAreaView edges={["top"]} style={styles.safe}>
       <FleetBackground />

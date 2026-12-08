@@ -6,8 +6,8 @@ import { mobileApi } from "../services/api";
 const AlertsContext = createContext(null);
 
 export function AlertsProvider({ children }) {
-  const { apiUrl, user, token, locked, refreshTick } = useAuth();
-  const key = user && token ? "fleet-alerts:" + apiUrl + ":" + user.id : null;
+  const { apiUrl, user, isAuthenticated, locked, refreshTick } = useAuth();
+  const key = user && isAuthenticated ? "fleet-alerts:" + apiUrl + ":" + user.id : null;
   const [state, setState] = useState(null);
   useEffect(() => {
     if (!key || locked) return undefined;

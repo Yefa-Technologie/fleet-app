@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { DEFAULT_SERVER, getServerApiUrl, normalizeLocalApiUrl } from "../config";
+import { isNetworkError, setOffline } from "../services/offlineData";
 import { authApi, setApiConnection } from "../services/api";
 import { clearBiometricCredential, clearLocalLock, enableLocalLock, getDeviceCredential, newBiometricCredential, normalizePhone, readBiometricCredential, readLocalLock, readSessionSecret, saveBiometricCredential, saveSessionSecret, setDeviceCredential, unlockDevice } from "../services/deviceSecurity";
 
@@ -49,6 +50,7 @@ const normalizeMobileUser = (user) => {
 export const AuthProvider = ({ children }) => {
   const [connection, setConnection] = useState(DEFAULT_CONNECTION);
   const connectionRef = useRef(DEFAULT_CONNECTION);
+  const offlineCredential = useRef(null);
   const pendingWrite = useRef(Promise.resolve());
   const { server, session, accounts } = connection;
   const rememberedAccount = accounts?.[getServerApiUrl(server)] || null;
@@ -58,13 +60,12 @@ export const AuthProvider = ({ children }) => {
   const [localLock, setLocalLock] = useState(null);
   const [locked, setLocked] = useState(false);
   const [refreshTick, setRefreshTick] = useState(Date.now());
-  const appStateRef = useRef(AppState.currentState);
   const refreshInProgressRef = useRef(false);
   const lastAutoRefreshRef = useRef(Date.now());
 
   const applyConnection = (next) => {
     connectionRef.current = next;
-    setApiConnection(getServerApiUrl(next.server), next.session?.token);
+    setApiConnection(getServerApiUrl(next.server), next.session?.token, next.session?.user?.id, Boolean(next.session?.offline));
     setConnection(next);
   };
 
@@ -107,7 +108,7 @@ export const AuthProvider = ({ children }) => {
               || (licenseNo && await getDeviceCredential(apiUrl, "license:" + licenseNo));
             if (credential) {
               await setDeviceCredential(apiUrl, "account:" + id, credential);
-              accounts[apiUrl] = { id, name, biometric: false };
+              accounts[apiUrl] = { id, name, profile: normalizeMobileUser(previous.user), biometric: false };
             }
           }
           setLocked(Boolean(sessionMatches));
@@ -146,7 +147,7 @@ export const AuthProvider = ({ children }) => {
           accounts: {
             ...current.accounts,
             [apiUrl]: {
-              id: nextUser.id, name: nextUser.name,
+              id: nextUser.id, name: nextUser.name, profile: normalizeMobileUser(nextUser),
               biometric: !response.data.deviceSecret && current.accounts?.[apiUrl]?.id === nextUser.id && Boolean(current.accounts[apiUrl].biometric),
             },
           },
@@ -154,6 +155,8 @@ export const AuthProvider = ({ children }) => {
         }
       : current);
     if (!saved) throw new Error("Le serveur a changé. Reconnectez-vous.");
+    offlineCredential.current = null;
+    setOffline(false);
     setLocked(AppState.currentState === "background");
   };
 
@@ -170,7 +173,12 @@ export const AuthProvider = ({ children }) => {
     const credential = pairingCode || await getDeviceCredential(apiUrl, deviceKey);
     if (!credential) throw new Error("Le code d’association est requis pour cet appareil.");
     if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
-    const response = await authApi.login(identifier, password, credential, Boolean(pairingCode));
+    let response;
+    try { response = await authApi.login(identifier, password, credential, Boolean(pairingCode)); }
+    catch (error) {
+      if (isNetworkError(error)) throw new Error("Connexion indisponible. Utilisez l’empreinte activée pour consulter les données mémorisées.");
+      throw error;
+    }
     await saveAuthenticated(origin, response, response.data.deviceSecret || credential);
     if (!pairingCode && localLock?.mode === "fingerprint" && !connectionRef.current.accounts?.[apiUrl]?.biometric) {
       await enrollBiometrics().catch(() => {});
@@ -197,6 +205,19 @@ export const AuthProvider = ({ children }) => {
     try {
       response = await authApi.biometricLogin(credential);
     } catch (error) {
+      if (isNetworkError(error) && connectionRef.current === origin) {
+        const profile = origin.session?.user || account.profile;
+        if (!profile || profile.id !== account.id || !hasAllowedRole(profile)) throw error;
+        offlineCredential.current = credential;
+        const saved = await updateConnection(current => current === origin
+          ? { ...current, session: { apiUrl, key: randomUUID(), token: null, offline: true, user: profile } }
+          : current);
+        if (saved) {
+          setLocked(AppState.currentState === "background");
+          return;
+        }
+        offlineCredential.current = null;
+      }
       if (error.response?.status === 401) await setBiometricAvailability(apiUrl, account.id, false);
       throw error;
     }
@@ -243,6 +264,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = async () => {
+    offlineCredential.current = null;
     await updateConnection((current) => current.session ? { ...current, session: null } : current);
     setLocked(false);
   };
@@ -272,13 +294,16 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    if (!token) return undefined;
+    if (!session?.key) return undefined;
     const subscription = AppState.addEventListener("change", state => {
-      if (state !== "active") setLocked(true);
+      if (state !== "active") {
+        offlineCredential.current = null;
+        setLocked(true);
+      }
     });
     if (AppState.currentState === "background") setLocked(true);
     return () => subscription.remove();
-  }, [token]);
+  }, [session?.key]);
 
   const changeServer = async (mode, address) => {
     const localApiUrl = mode === "local" ? normalizeLocalApiUrl(address) : undefined;
@@ -287,13 +312,13 @@ export const AuthProvider = ({ children }) => {
       if (nextServer.mode === current.server.mode && nextServer.localApiUrl === current.server.localApiUrl) return current;
       return { ...current, server: nextServer, session: null };
     });
-    if (changed) setError("");
+    if (changed) { offlineCredential.current = null; setError(""); }
     return changed;
   };
 
   const refreshMe = async () => {
     const origin = connectionRef.current;
-    if (!origin.session) return null;
+    if (!origin.session?.token) return null;
     let response;
     try {
       response = await authApi.me();
@@ -312,6 +337,7 @@ export const AuthProvider = ({ children }) => {
     const saved = await updateConnection((current) => current === origin
       ? { ...current, session: allowed ? { ...current.session, user: normalizeMobileUser(me) } : null }
       : current);
+    if (saved && allowed) setOffline(false);
     return saved && allowed ? me : null;
   };
 
@@ -319,7 +345,7 @@ export const AuthProvider = ({ children }) => {
     if (!token || locked) return undefined;
 
     const autoRefresh = async () => {
-      if (appStateRef.current !== "active") return;
+      if (AppState.currentState !== "active") return;
       if (refreshInProgressRef.current) return;
 
       refreshInProgressRef.current = true;
@@ -327,15 +353,14 @@ export const AuthProvider = ({ children }) => {
         setRefreshTick(Date.now());
         lastAutoRefreshRef.current = Date.now();
         await refreshMe();
-      } catch {
-        // Pas de connexion ou API indisponible : on ignore et retente au prochain cycle
+      } catch (error) {
+        if (isNetworkError(error)) setOffline(true);
       } finally {
         refreshInProgressRef.current = false;
       }
     };
 
     const subscription = AppState.addEventListener("change", (nextState) => {
-      appStateRef.current = nextState;
       if (nextState === "active") {
         const elapsed = Date.now() - lastAutoRefreshRef.current;
         if (elapsed >= AUTO_REFRESH_INTERVAL_MS) {
@@ -351,6 +376,31 @@ export const AuthProvider = ({ children }) => {
     };
   }, [token, locked]);
 
+  useEffect(() => {
+    if (!session?.offline || locked) return undefined;
+    let checking = false;
+    const retry = async () => {
+      const origin = connectionRef.current;
+      const credential = offlineCredential.current;
+      if (checking || !origin.session?.offline || !credential || AppState.currentState !== "active") return;
+      checking = true;
+      try {
+        const response = await authApi.biometricLogin(credential);
+        if (offlineCredential.current === credential && response.data?.user?.id === origin.session.user.id) {
+          await saveAuthenticated(origin, response);
+        }
+      } catch (error) {
+        if (error.response?.status === 401 && connectionRef.current === origin) {
+          await setBiometricAvailability(origin.session.apiUrl, origin.session.user.id, false);
+          await logout();
+          setError("L’association mobile n’est plus valide.");
+        }
+      } finally { checking = false; }
+    };
+    const timer = setInterval(retry, AUTO_REFRESH_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [session?.key, session?.offline, locked]);
+
   const value = useMemo(
     () => ({
       token,
@@ -358,7 +408,7 @@ export const AuthProvider = ({ children }) => {
       loading,
       error,
       setError,
-      isAuthenticated: !!token && !!user,
+      isAuthenticated: Boolean(user && (token || session?.offline)),
       isDriver: user?.role === "DRIVER",
       isStationManager: user?.role === "STATION_MANAGER",
       isSupervisor: Boolean(supervisorRole(user)),
@@ -376,7 +426,7 @@ export const AuthProvider = ({ children }) => {
       refreshMe,
       refreshTick,
     }),
-    [token, user, server, loading, locked, localLock, rememberedAccount, error, refreshTick]
+    [token, session?.offline, user, server, loading, locked, localLock, rememberedAccount, error, refreshTick]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

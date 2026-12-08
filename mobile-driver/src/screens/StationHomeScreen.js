@@ -13,6 +13,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { FleetMark } from "../components/FleetBackground";
 import Screen from "../components/Screen";
 import Card from "../components/Card";
 import CompanyHeader from "../components/CompanyHeader";
@@ -48,6 +49,7 @@ const StationHomeScreen = ({ navigation }) => {
     try {
       const res = await stationApi.context();
       setContext(res.data);
+      if (!res.cached) stationApi.catalogue().catch(() => {});
     } catch (e) {
       const msg = e?.response?.data?.message || "Impossible de charger les données de la station.";
       setContextError(msg);
@@ -81,7 +83,7 @@ const StationHomeScreen = ({ navigation }) => {
       navigation.navigate("DispenseForm", { vehicle: vehicles[0], context });
       setPlate("");
     } catch {
-      Alert.alert("Erreur", "Impossible de rechercher le véhicule.");
+      Alert.alert("Recherche indisponible", "Si vous êtes hors ligne, ouvrez Ravitaillement en ligne pour mémoriser le catalogue.");
     } finally {
       lookupPending.current = false;
       setScanned(false);
@@ -155,6 +157,7 @@ const StationHomeScreen = ({ navigation }) => {
           end={{ x: 1, y: 1 }}
           style={styles.header}
         >
+          <FleetMark style={{ marginRight: 8 }} />
           <View style={styles.headerLeft}>
             <Text style={styles.headerLabel}>STATION</Text>
             <Text style={styles.headerName} numberOfLines={1}>{stationName}</Text>

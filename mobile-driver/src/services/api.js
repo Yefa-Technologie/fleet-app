@@ -1,15 +1,23 @@
 import axios from "axios";
 import { PRODUCTION_API_URL } from "../config";
+import { isNetworkError, readCached, saveCachedRead, setOffline } from "./offlineData";
 
 const api = axios.create({
   baseURL: PRODUCTION_API_URL,
-  timeout: 30000,
+  timeout: 15000,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-export const setApiConnection = (baseURL, token) => {
+let cacheScope = null;
+let offlineSession = false;
+
+export const setApiConnection = (baseURL, token, accountId, offline = false) => {
+  const nextScope = accountId ? baseURL + "|" + accountId : null;
+  if (nextScope !== cacheScope || offline !== offlineSession) setOffline(offline);
+  cacheScope = nextScope;
+  offlineSession = offline;
   api.defaults.baseURL = baseURL;
   if (token) {
     api.defaults.headers.common.Authorization = `Bearer ${token}`;
@@ -18,41 +26,82 @@ export const setApiConnection = (baseURL, token) => {
   }
 };
 
+const offlineError = () => Object.assign(new Error("Réseau indisponible. Ouvrez cet écran en ligne pour mémoriser ses données."), { code: "ERR_OFFLINE" });
+
+async function readResource(path) {
+  const scope = cacheScope;
+  if (!offlineSession) {
+    try {
+      const response = await api.get(path, { timeout: 6000 });
+      if (scope === cacheScope) setOffline(false);
+      await saveCachedRead(scope, path, response.data).catch(() => {});
+      return response;
+    } catch (error) {
+      if (!isNetworkError(error) || scope !== cacheScope) throw error;
+      setOffline(true);
+    }
+  }
+  const saved = await readCached(scope, path).catch(() => null);
+  if (!saved || scope !== cacheScope) throw offlineError();
+  return { data: saved.data, cached: true, savedAt: saved.savedAt };
+}
+
 export const authApi = {
   login: (identifier, password, credential, pairing) => api.post("/mobile/access/login", { ...identifier, password, credential, pairing }),
-  biometricLogin: (credential) => api.post("/mobile/access/biometric/login", { credential }),
+  biometricLogin: (credential) => api.post("/mobile/access/biometric/login", { credential }, { timeout: 6000 }),
   setBiometric: (credential, token, deviceCredential) => api.put("/mobile/access/biometric", { credential, deviceCredential }, { headers: { Authorization: "Bearer " + token } }),
-  me: () => api.get("/auth/me"),
+  me: () => api.get("/auth/me", { timeout: 6000 }),
 };
 
 export const mobileApi = {
-  fleet: () => api.get("/mobile/fleet"),
-  vehicleDetails: (id) => api.get("/mobile/fleet/" + encodeURIComponent(id)),
-  alerts: () => api.get("/mobile/alerts"),
+  fleet: () => readResource("/mobile/fleet"),
+  vehicleDetails: (id) => readResource("/mobile/fleet/" + encodeURIComponent(id)),
+  alerts: () => readResource("/mobile/alerts"),
 };
 
 export const companyApi = {
-  settings: () => api.get("/company-settings"),
-  fuelPrices: () => api.get("/company-settings/fuel-prices"),
+  settings: () => readResource("/company-settings"),
+  fuelPrices: () => readResource("/company-settings/fuel-prices"),
 };
 
 export const driverApi = {
-  dashboard: () => api.get("/dashboard"),
-  vehicles: () => api.get("/vehicles"),
-  insurances: () => api.get("/insurance"),
-  inspections: () => api.get("/inspections"),
-  maintenances: () => api.get("/maintenance"),
-  dispenses: () => api.get("/fuel/dispenses"),
+  dashboard: () => readResource("/dashboard"),
+  vehicles: () => readResource("/vehicles"),
+  insurances: () => readResource("/insurance"),
+  inspections: () => readResource("/inspections"),
+  maintenances: () => readResource("/maintenance"),
+  dispenses: () => readResource("/fuel/dispenses"),
 };
 
+const catalogue = "/fuel/dispenses/vehicles-catalog";
+const normalizePlate = value => value.toUpperCase().replace(/[\s-]/g, "");
+
 export const stationApi = {
-  // Contexte de la station (infos station + cuves + ravitaillements du jour)
-  context: () => api.get("/fuel/dispenses/station-context"),
-  // Recherche d'un véhicule par plaque
-  searchVehicle: ({ plate, id, exact }) =>
-    api.get("/fuel/dispenses/vehicles-catalog", { params: { q: plate, id, exact } }),
-  // Enregistrer un ravitaillement
-  createDispense: (data) => api.post("/fuel/dispenses", data),
+  context: () => readResource("/fuel/dispenses/station-context"),
+  catalogue: () => readResource(catalogue),
+  searchVehicle: async ({ plate, id, exact }) => {
+    const scope = cacheScope;
+    if (!offlineSession) {
+      try {
+        const response = await api.get(catalogue, { params: { q: plate, id, exact }, timeout: 6000 });
+        if (scope === cacheScope) setOffline(false);
+        return response;
+      } catch (error) {
+        if (!isNetworkError(error) || scope !== cacheScope) throw error;
+        setOffline(true);
+      }
+    }
+    const cached = await readCached(scope, catalogue).catch(() => null);
+    if (!cached || scope !== cacheScope) throw offlineError();
+    const query = normalizePlate(plate || "");
+    const vehicles = cached.data.filter(vehicle => id ? vehicle.id === id
+      : exact ? normalizePlate(vehicle.plate) === query : normalizePlate(vehicle.plate).includes(query));
+    return { data: vehicles, cached: true };
+  },
+  createDispense: (data) => {
+    if (offlineSession) return Promise.reject(offlineError());
+    return api.post("/fuel/dispenses", data);
+  },
 };
 
 export default api;

@@ -62,5 +62,14 @@
     ],
     "screenshot": "ravitaillement.png",
     "caption": "Formulaire mobile de ravitaillement."
+  },
+  {
+    "id": "hors-ligne",
+    "title": "Consulter hors ligne",
+    "steps": [
+      "Ouvre les écrans utiles une première fois en ligne pour mémoriser leurs données sur ce téléphone.",
+      "En cas de coupure, l’indication Hors ligne signale que les informations affichées sont celles de la dernière consultation. Pour rouvrir l’application sans réseau, utilise l’empreinte déjà activée ou le PIN local si une session est encore ouverte.",
+      "Tu peux consulter les données de station mémorisées. Le ravitaillement se valide avec une connexion au serveur."
+    ]
   }
 ]

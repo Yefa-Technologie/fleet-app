@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
-import FleetBackground from "./FleetBackground";
+import FleetBackground, { FleetMark } from "./FleetBackground";
 import { useAuth } from "../context/AuthContext";
 
 const Button = ({ title, onPress, disabled }) => (
@@ -36,7 +36,7 @@ export default function DeviceLock({ locked = false }) {
 
   return (
     <View style={[styles.panel, locked && styles.locked]}>
-      {locked && <FleetBackground />}
+      {locked && <><FleetBackground /><FleetMark /></>}
       <Text style={styles.title}>{locked ? "Déverrouiller FleetEnergy" : "Options de déverrouillage"}</Text>
       {locked && <Text style={styles.message}>Choisis comment rouvrir l’application.</Text>}
       {(!locked || localLockMode === "pin") && <PinInput pin={pin} setPin={setPin} />}

@@ -1,5 +1,7 @@
+import { isOffline, subscribeOffline } from "../services/offlineData";
+import OfflineNotice from "../components/OfflineNotice";
 import FleetBackground from "../components/FleetBackground";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -51,6 +53,7 @@ const fieldS = StyleSheet.create({
 const DispenseFormScreen = ({ route, navigation }) => {
   const { vehicle, context } = route.params || {};
   const { user } = useAuth();
+  const offline = useSyncExternalStore(subscribeOffline, isOffline);
 
   const allTanks = context?.station?.tanks || [];
   const stationId = context?.station?.id || "";
@@ -126,7 +129,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
   };
 
   const handleSubmit = async () => {
-    if (!validate()) return;
+    if (offline || !validate()) return;
     setSubmitting(true);
     try {
       await stationApi.createDispense({
@@ -145,7 +148,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
         [{ text: "OK", onPress: () => navigation.goBack() }]
       );
     } catch (e) {
-      const msg = e?.response?.data?.message || "Une erreur est survenue.";
+      const msg = e?.response?.data?.message || (isOffline() || !e?.response ? "Connexion indisponible. Vérifiez l’historique avant de réessayer." : "Une erreur est survenue.");
       Alert.alert("Erreur", msg);
     } finally {
       setSubmitting(false);
@@ -160,6 +163,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
         keyboardVerticalOffset={24}
       >
+        <OfflineNotice />
         {/* ── Header ─────────────────────────────────────────────────── */}
         <LinearGradient
           colors={["#0f172a", "#1e3a8a"]}
@@ -345,9 +349,9 @@ const DispenseFormScreen = ({ route, navigation }) => {
         {/* ── Bouton Valider ─────────────────────────────────────────── */}
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
+            style={[styles.submitBtn, (offline || submitting) && styles.submitBtnDisabled]}
             onPress={handleSubmit}
-            disabled={submitting}
+            disabled={offline || submitting}
             activeOpacity={0.85}
           >
             {submitting ? (

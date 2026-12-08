@@ -1,7 +1,6 @@
 import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,7 +14,7 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import FleetBackground, { fleetLogo } from "../components/FleetBackground";
+import FleetBackground, { FleetMark } from "../components/FleetBackground";
 import Screen from "../components/Screen";
 import ServerSettings from "../components/ServerSettings";
 import { useAuth } from "../context/AuthContext";
@@ -94,12 +93,10 @@ const LoginScreen = ({ navigation }) => {
             <FleetBackground />
             <View style={styles.heroTop}>
               <View style={styles.brandChip}>
+                <FleetMark style={styles.loginMark} />
                 <Text style={styles.brandChipText}>FLEETENERGY</Text>
               </View>
               <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); setChoosePassword(false); }} />
-            </View>
-            <View style={styles.heroLogo}>
-              <Image source={fleetLogo} style={styles.heroLogoImage} resizeMode="contain" accessible={false} />
             </View>
             <Text style={[styles.heroTitle, isTablet && styles.heroTitleTablet]}>Système de Gestion</Text>
             <Text style={[styles.heroSubtitle, isTablet && styles.heroSubtitleTablet]}>Flotte & Énergie</Text>
@@ -257,6 +254,7 @@ const styles = StyleSheet.create({
   },
   heroTop: { width: "100%", flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   brandChip: {
+    flexDirection: "row", alignItems: "center", gap: 6,
     borderWidth: 1,
     borderColor: "#c7d2fe",
     backgroundColor: "#fff",
@@ -270,18 +268,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.4,
   },
-  heroLogoImage: { width: 38, height: 38 },
-  heroLogo: {
-    marginTop: 10,
-    width: 62,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: "#c7d2fe",
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  loginMark: { width: 25, height: 25 },
   heroTitle: {
     marginTop: 10,
     fontSize: 24,
