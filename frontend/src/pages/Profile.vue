@@ -228,7 +228,7 @@
         </div>
       </div>
     </div>
-    <MobilePairing v-if="canUseMobile" />
+    <RouterLink v-if="canUseMobile" class="btn" :to="{ name: 'MobilePairing' }">Association mobile</RouterLink>
   </div>
 </template>
 
@@ -236,11 +236,10 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useAuthStore } from "../stores/auth";
 import api from "../services/api";
-import MobilePairing from "../components/MobilePairing.vue";
+import { canPairMobile } from "../utils/mobileAccess";
 
 const auth = useAuthStore();
-const canUseMobile = computed(() => [auth.user?.role, ...(auth.user?.roles || [])]
-  .some(role => ["DRIVER", "STATION_MANAGER", "FLEET_MANAGER", "SUPER_ADMIN"].includes(role)));
+const canUseMobile = computed(() => canPairMobile(auth.user));
 const saving = ref(false);
 const loadingHistory = ref(false);
 const error = ref("");

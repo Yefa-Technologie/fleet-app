@@ -36,12 +36,21 @@ const deviceLimit = rateLimit({
 router.post("/pairing", auth(), limit, async (req, res, next) => {
   if (req.user.mobileDeviceId) return res.sendStatus(403);
   const input = setupSchema.safeParse(req.body);
-  if (!input.success) return res.status(400).json({ message: "Saisissez un numéro international et un mot de passe mobile de 4 à 64 lettres ou chiffres." });
+  if (!input.success) {
+    const messages = {
+      phone: "Saisis ton numéro avec son indicatif, par exemple +2250700000000.",
+      password: "Le mot de passe mobile doit contenir de 4 à 64 lettres ou chiffres.",
+      webPassword: "Saisis le mot de passe actuel de ton compte web.",
+    };
+    const field = input.error.issues[0]?.path[0];
+    return res.status(400).json({ message: messages[field] || "Vérifie les champs du formulaire." });
+  }
   const { phone, password, webPassword } = input.data;
   try {
     const user = await prisma.user.findUnique({ where: { id: req.user.userId } });
-    if (!canUseMobile(user) || !(await bcrypt.compare(webPassword, user.password))) {
-      return res.status(403).json({ message: "Vérifiez le mot de passe de votre compte web et vos droits mobiles." });
+    if (!canUseMobile(user)) return res.status(403).json({ message: "Ton compte n’a pas accès à l’association mobile." });
+    if (!(await bcrypt.compare(webPassword, user.password))) {
+      return res.status(403).json({ message: "Le mot de passe web actuel est incorrect." });
     }
     const code = newSecret();
     const expiresAt = new Date(Date.now() + 5 * 60_000);

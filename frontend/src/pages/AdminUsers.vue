@@ -13,6 +13,9 @@
         </div>
       </div>
       <div class="page-header-actions">
+        <RouterLink v-if="canPairMobile(authStore.user)" class="btn-refresh roles-link" :to="{ name: 'MobilePairing' }">
+          Association mobile
+        </RouterLink>
         <RouterLink v-if="authStore.user?.role === 'SUPER_ADMIN'" class="btn-refresh roles-link" :to="{ name: 'RolePermissions' }">
           Rôles et permissions
         </RouterLink>
@@ -308,6 +311,7 @@
 import { computed, onActivated, onMounted, reactive, ref } from "vue";
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
+import { canPairMobile } from "../utils/mobileAccess";
 
 const authStore = useAuthStore();
 

@@ -385,6 +385,16 @@
               </div>
               <span class="nav-label">Mon Profil</span>
             </RouterLink>
+            <RouterLink v-if="canPairMobile(auth.user)" :to="{ name: 'MobilePairing' }" class="nav-item"
+              :class="{ active: $route.name === 'MobilePairing' }" @click="closeMenu">
+              <div class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <rect x="7" y="2" width="10" height="20" rx="2" />
+                  <path d="M11 18h2" />
+                </svg>
+              </div>
+              <span class="nav-label">Association mobile</span>
+            </RouterLink>
 
             <RouterLink
               v-if="canManageCompanySettings"
@@ -476,6 +486,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
 import { RouterLink, RouterView, useRoute } from "vue-router";
+import { canPairMobile } from "./utils/mobileAccess";
 import { useAuthStore } from "./stores/auth";
 import { useCompanyStore } from "./stores/company";
 import api from "./services/api";

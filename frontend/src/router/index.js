@@ -1,6 +1,7 @@
 // router/index.js
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
+import { canPairMobile } from '../utils/mobileAccess';
 
 // Pages
 const Login = () => import("../pages/Login.vue");
@@ -16,6 +17,7 @@ const Insurance = () => import("../pages/Insurance.vue");
 const Inspections = () => import("../pages/Inspections.vue");
 const Reports = () => import("../pages/Reports.vue");
 const Profile = () => import("../pages/Profile.vue");
+const MobilePairing = () => import("../components/MobilePairing.vue");
 const Settings = () => import("../pages/Settings.vue");
 const RolePermissions = () => import("../pages/RolePermissions.vue");
 const AdminUsers = () => import("../pages/AdminUsers.vue");
@@ -44,6 +46,7 @@ const routes = [
   { path: "/management-reports", component: ManagementReports, name: "ManagementReports", meta: { requiresAuth: true } },
   { path: "/reconciliations", component: Reconciliations, name: "Reconciliations", meta: { requiresAuth: true } },
   { path: "/profile", component: Profile, name: "Profile", meta: { requiresAuth: true } },
+  { path: "/association-mobile", component: MobilePairing, name: "MobilePairing", meta: { requiresAuth: true } },
   { path: "/settings", component: Settings, name: "Settings", meta: { requiresAuth: true } },
   { path: "/settings/permissions", component: RolePermissions, name: "RolePermissions", meta: { requiresAuth: true } },
   { path: "/admin/users", component: AdminUsers, name: "AdminUsers", meta: { requiresAuth: true } },
@@ -74,6 +77,10 @@ router.beforeEach(async (to) => {
 
   if (to.name === "Login" && isAuthenticated) {
     return { name: "Dashboard" };
+  }
+
+  if (to.name === "MobilePairing" && !canPairMobile(authStore.user)) {
+    return { name: "Unauthorized" };
   }
 
   if (["Settings", "RolePermissions"].includes(to.name) && authStore.user?.role !== "SUPER_ADMIN") {
