@@ -24,19 +24,33 @@
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <div v-if="auth.token" class="topbar-company-right">
-          <strong>{{ companyTopbar.line1 }}</strong>
+      <div class="topbar-company">
+        <div v-if="companyLogoUrl" class="topbar-company-logo">
+          <img :src="companyLogoUrl" alt="" class="company-logo-image" @error="companyLogoLoadError = true" />
+        </div>
+        <div class="topbar-company-text">
+          <strong :title="companyTopbar.line1">{{ companyTopbar.line1 }}</strong>
           <span v-if="companyTopbar.line2">{{ companyTopbar.line2 }}</span>
         </div>
-        <div v-if="companyLogoUrl" class="topbar-company-logo" title="Logo entreprise">
-          <img
-            :src="companyLogoUrl"
-            alt="Logo entreprise"
-            class="company-logo-image"
-            @error="companyLogoLoadError = true"
-          />
-        </div>
+      </div>
+
+      <div v-if="auth.user" class="topbar-actions">
+        <RouterLink class="user-profile" to="/profile" :aria-label="'Mon profil, ' + auth.user.name" @click="closeMenu">
+          <div class="user-details">
+            <span class="user-name">{{ auth.user.name }}</span>
+            <span class="user-role">{{ formatRoleLabel(auth.user.role) }}</span>
+          </div>
+          <div class="user-avatar" :class="getRoleClass(auth.user.role)" aria-hidden="true">
+            <img v-if="!topbarAvatarLoadError && userAvatarUrl" :src="userAvatarUrl" alt=""
+              class="user-avatar-image" @error="topbarAvatarLoadError = true" />
+            <span v-else>{{ getUserInitials(auth.user.name) }}</span>
+          </div>
+        </RouterLink>
+        <button class="btn-logout" type="button" @click="logout" title="Déconnexion" aria-label="Déconnexion">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -47,28 +61,7 @@
           <div class="user-role-badge" :class="getRoleClass(auth.user?.role)">
             {{ formatRoleLabel(auth.user?.role) }}
           </div>
-          <div v-if="auth.user" class="sidebar-user-card">
-            <div class="sidebar-user-main">
-              <div class="user-avatar" :class="getRoleClass(auth.user.role)">
-                <img
-                  v-if="!topbarAvatarLoadError && userAvatarUrl"
-                  :src="userAvatarUrl"
-                  alt="Avatar"
-                  class="user-avatar-image"
-                  @error="topbarAvatarLoadError = true"
-                />
-                <span v-else>{{ getUserInitials(auth.user.name) }}</span>
-              </div>
-              <div class="sidebar-user-text">
-                <p class="sidebar-user-name">{{ auth.user.name }}</p>
-              </div>
-              <button class="btn-logout sidebar-logout" @click="logout" title="Déconnexion">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
-                </svg>
-              </button>
-            </div>
-          </div>
+
         </div>
         
         <nav class="nav-menu">
@@ -394,6 +387,14 @@
                 </svg>
               </div>
               <span class="nav-label">Mon Profil</span>
+            </RouterLink>
+            <RouterLink :to="{ name: 'UserGuide' }" class="nav-item" :class="{ active: $route.name === 'UserGuide' }" @click="closeMenu">
+              <div class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/>
+                </svg>
+              </div>
+              <span class="nav-label">Guide utilisateur</span>
             </RouterLink>
 
 
@@ -794,8 +795,9 @@ body { margin: 0; }
   box-sizing: border-box;
   min-height: var(--app-header-height);
   padding: 0 1rem;
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: 10px;
   align-items: center;
   position: sticky;
   top: 0;
@@ -803,24 +805,19 @@ body { margin: 0; }
   box-shadow: 0 8px 24px -16px rgb(37 99 235 / 0.5);
 }
 
-.topbar-company-right {
+.topbar-company {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.15;
-  color: #1e293b;
-  text-align: right;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: center;
 }
-
-.topbar-company-right strong {
-  font-size: 0.9rem;
-  font-weight: 800;
-}
-
-.topbar-company-right span {
-  font-size: 0.7rem;
-  color: #64748b;
-}
+.topbar-company-text { display: grid; min-width: 0; line-height: 1.2; }
+.topbar-company-text strong,
+.topbar-company-text span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.topbar-company-text strong { color: #1e293b; font-size: 1rem; font-weight: 800; }
+.topbar-company-text span { color: #475569; font-size: 0.75rem; }
 
 .brand-section {
   display: flex;
@@ -893,12 +890,15 @@ body { margin: 0; }
 
 .topbar-actions {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
-  gap: 1rem;
+  min-width: 0;
+  gap: 4px;
 }
 
 .topbar-company-logo {
-  width: 40px;
+  flex: 0 0 36px;
+  width: 36px;
   height: 40px;
   border-radius: 10px;
   border: 1px solid #dbeafe;
@@ -918,8 +918,9 @@ body { margin: 0; }
 .user-profile {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.5rem;
+  gap: 0.5rem;
+  min-width: 0;
+  text-decoration: none;
   border-radius: var(--radius-lg);
   transition: var(--transition);
 }
@@ -928,19 +929,18 @@ body { margin: 0; }
   background: linear-gradient(90deg, #dbeafe, #eff6ff);
 }
 
-.user-info {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
 .user-details {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.15rem;
+  min-width: 0;
+  text-align: right;
 }
 
 .user-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-weight: 600;
   color: var(--text-primary);
   font-size: 0.875rem;
@@ -1090,38 +1090,6 @@ body { margin: 0; }
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
-.sidebar-user-card {
-  margin-top: 0.9rem;
-  padding: 0.55rem;
-  border: 1px solid rgba(147, 197, 253, 0.25);
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.35);
-}
-
-.sidebar-user-main {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
-.sidebar-user-text {
-  min-width: 0;
-  flex: 1;
-}
-
-.sidebar-user-name {
-  margin: 0;
-  color: #e2e8f0;
-  font-size: 0.83rem;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sidebar-logout {
-  color: #cbd5e1;
-}
 
 /* Navigation */
 .nav-menu {
@@ -1311,9 +1279,10 @@ body { margin: 0; }
     padding: 0 0.7rem;
   }
 
-  .topbar-company-right {
-    display: none;
-  }
+  .topbar { grid-template-columns: 84px minmax(0, 1fr) 84px; gap: 4px; }
+  .topbar .brand-section, .topbar .brand { gap: 4px; }
+  .topbar .brand-text, .topbar-company-text span, .topbar-company-logo { display: none; }
+  .topbar-company-text strong { font-size: 0.9rem; }
   
   .menu-toggle {
     display: block;

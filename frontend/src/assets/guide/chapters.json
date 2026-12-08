@@ -1,0 +1,68 @@
+[
+  {
+    "id": "accueil",
+    "title": "Se connecter et s’orienter",
+    "steps": [
+      "Ouvre FleetEnergy dans ton navigateur et connecte-toi avec ton compte web.",
+      "Le menu de gauche donne accès aux pages autorisées pour ton rôle. Le tableau de bord présente les principaux indicateurs.",
+      "Pour récupérer ton accès web, utilise Mot de passe oublié sur l’écran de connexion."
+    ],
+    "screenshot": "accueil.png",
+    "caption": "Connexion à FleetEnergy depuis un navigateur."
+  },
+  {
+    "id": "parc",
+    "title": "Consulter le parc et les échéances",
+    "steps": [
+      "Ouvre Véhicules, recherche par plaque et ouvre la fiche du véhicule.",
+      "Les écrans Assurance, Visites techniques et Maintenance permettent de consulter ou d’enregistrer les informations selon tes droits.",
+      "Pour définir une norme propre au véhicule, modifie sa fiche et saisis la consommation de référence en L/100 km."
+    ],
+    "screenshot": "vehicules.png",
+    "caption": "Liste des véhicules avec leur carburant et leur statut."
+  },
+  {
+    "id": "carburant",
+    "title": "Saisir un ravitaillement et contrôler le stock",
+    "steps": [
+      "Ouvre Ravitaillements. Sélectionne le véhicule et la cuve, puis indique le volume distribué et le compteur.",
+      "Vérifie le prix unitaire et le montant calculé avant de valider. Les prix de référence se règlent dans les paramètres et s’appliquent aux ravitaillements.",
+      "Utilise les pages Stations, Approvisionnements et Rapprochements pour suivre les cuves, les entrées de carburant et les écarts."
+    ],
+    "screenshot": "ravitaillement.png",
+    "caption": "Formulaire web de ravitaillement."
+  },
+  {
+    "id": "comptes",
+    "title": "Créer un chauffeur et affecter un véhicule",
+    "steps": [
+      "Dans Administration → Utilisateurs, sélectionne le rôle DRIVER. Saisis le nom et le permis. Le téléphone est facultatif pour un compte uniquement chauffeur.",
+      "Choisis le véhicule affecté. Si le chauffeur doit utiliser l’application mobile, coche Associer un appareil mobile et définis son mot de passe mobile.",
+      "Lors d’une réaffectation, modifie le chauffeur existant. L’ancienne affectation reste dans l’historique."
+    ],
+    "screenshot": "utilisateurs.png",
+    "caption": "Création d’un chauffeur depuis Utilisateurs."
+  },
+  {
+    "id": "association",
+    "title": "Associer et révoquer un appareil",
+    "steps": [
+      "Pour un chauffeur, génère le QR depuis Utilisateurs. Pour les autres rôles mobiles, ouvre Administration → Association mobile, puis Associer un appareil.",
+      "Remets le QR ou le code d’association à l’utilisateur. Le code expire après cinq minutes et ne peut servir qu’une fois.",
+      "En cas de perte du téléphone, révoque son accès dans Association mobile avant une nouvelle association."
+    ],
+    "screenshot": "association.png",
+    "caption": "Formulaire web d’association d’un accès mobile."
+  },
+  {
+    "id": "rapports",
+    "title": "Consulter les rapports et vérifier les accès",
+    "steps": [
+      "Choisis le rapport et la période à examiner. Compare la consommation à la norme et consulte les affectations par véhicule.",
+      "Utilise l’export proposé sur l’écran si tu dois partager un rapport.",
+      "Les personnes autorisées peuvent consulter la matrice dans Administration → Rôles et permissions."
+    ],
+    "screenshot": "rapports.png",
+    "caption": "Rapports de gestion et sélection de la période."
+  }
+]

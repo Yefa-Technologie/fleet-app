@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import FleetBackground from "./FleetBackground";
 import { useAuth } from "../context/AuthContext";
 
 const Button = ({ title, onPress, disabled }) => (
@@ -35,6 +36,7 @@ export default function DeviceLock({ locked = false }) {
 
   return (
     <View style={[styles.panel, locked && styles.locked]}>
+      {locked && <FleetBackground />}
       <Text style={styles.title}>{locked ? "Déverrouiller FleetEnergy" : "Options de déverrouillage"}</Text>
       {locked && <Text style={styles.message}>Choisis comment rouvrir l’application.</Text>}
       {(!locked || localLockMode === "pin") && <PinInput pin={pin} setPin={setPin} />}
@@ -75,7 +77,7 @@ const styles = StyleSheet.create({
   panel: { padding: 14, gap: 8, backgroundColor: "#fff", borderRadius: 10 },
   locked: { flex: 1, justifyContent: "center", padding: 24, borderRadius: 0 },
   title: { color: "#0f172a", fontWeight: "800", fontSize: 16 },
-  input: { minHeight: 44, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 9, color: "#0f172a" },
+  input: { backgroundColor: "#fff", minHeight: 44, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 9, color: "#0f172a" },
   button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, borderRadius: 8, backgroundColor: "#eff6ff" },
   buttonText: { color: "#1d4ed8", fontWeight: "700" },
   message: { color: "#334155" },

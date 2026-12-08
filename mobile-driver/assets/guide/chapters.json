@@ -1,0 +1,66 @@
+[
+  {
+    "id": "connexion",
+    "title": "Associer le téléphone",
+    "steps": [
+      "Ouvre FleetEnergy et sélectionne Production dans Paramètres. Utilise Local seulement si ton administrateur t’a donné une adresse de serveur.",
+      "Appuie sur Associer ce téléphone et scanne le QR remis par l’administrateur. Tu peux aussi saisir le code d’association manuellement.",
+      "Saisis ton mot de passe mobile. Si tu l’avais déjà saisi avant le scan, la connexion démarre après la lecture du QR."
+    ],
+    "screenshot": "connexion.png",
+    "caption": "Écran de connexion et bouton d’association."
+  },
+  {
+    "id": "verrouillage",
+    "title": "Se reconnecter et verrouiller l’application",
+    "steps": [
+      "Après la première association, le téléphone reconnaît ton compte. Rouvre l’application avec ton mot de passe mobile ou ton empreinte si elle est activée.",
+      "Pour activer l’empreinte, enregistre-la d’abord dans les réglages Android, puis ouvre Profil et appuie sur Activer l’empreinte.",
+      "Si l’application demande une nouvelle association, contacte ton administrateur. Pour changer de serveur, utilise Paramètres. Chaque serveur conserve sa propre association sur le téléphone."
+    ]
+  },
+  {
+    "id": "chauffeur",
+    "title": "Chauffeur · consulter le véhicule et présenter son QR",
+    "steps": [
+      "Ouvre Mon véhicule pour voir le véhicule affecté et les informations disponibles. L’onglet Rapports donne accès aux données de suivi.",
+      "Avant un ravitaillement, ouvre Profil, puis Mon QR. Présente le code à l’agent de station.",
+      "Si la plaque affichée ne correspond pas au véhicule utilisé, demande au gestionnaire de vérifier ton affectation."
+    ],
+    "screenshot": "chauffeur.png",
+    "caption": "Profil chauffeur et QR du véhicule affecté."
+  },
+  {
+    "id": "parc",
+    "title": "Gestionnaire · suivre le parc",
+    "steps": [
+      "Dans Parc, recherche un véhicule par plaque, modèle ou nom du chauffeur.",
+      "Ouvre Fiche véhicule pour comparer la consommation des 30 derniers jours à sa norme et consulter les ravitaillements, les assurances, les visites, les entretiens et les affectations.",
+      "Utilise Appeler le chauffeur si un numéro est disponible. La cloche affiche les alertes et la fiche regroupe celles du véhicule sélectionné."
+    ],
+    "screenshot": "parc.png",
+    "caption": "Parc du gestionnaire et accès à la fiche véhicule."
+  },
+  {
+    "id": "station",
+    "title": "Station · identifier le véhicule",
+    "steps": [
+      "Dans Ravitaillement, choisis Scanner QR et vise le QR du chauffeur. Autorise l’accès à la caméra si Android le demande.",
+      "Si la lecture échoue, utilise Saisir plaque et saisis la plaque complète. Vérifie la plaque affichée avant de continuer.",
+      "Si aucun résultat ne s’affiche, vérifie que le véhicule est enregistré et en service."
+    ],
+    "screenshot": "station.png",
+    "caption": "Ravitaillement station et recherche par matricule."
+  },
+  {
+    "id": "ravitaillement",
+    "title": "Station · enregistrer le ravitaillement",
+    "steps": [
+      "Sélectionne une cuve compatible et vérifie son stock. Saisis les litres effectivement délivrés et le kilométrage relevé.",
+      "Le prix de référence apparaît dans Prix unitaire en FCFA par litre. Vérifie le montant estimé avant de valider.",
+      "Ouvre Historique pour vérifier que l’opération est enregistrée dans ta station."
+    ],
+    "screenshot": "ravitaillement.png",
+    "caption": "Formulaire mobile de ravitaillement."
+  }
+]

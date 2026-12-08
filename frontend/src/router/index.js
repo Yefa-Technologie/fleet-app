@@ -16,6 +16,7 @@ const Maintenance = () => import("../pages/Maintenance.vue");
 const Insurance = () => import("../pages/Insurance.vue");
 const Inspections = () => import("../pages/Inspections.vue");
 const Reports = () => import("../pages/Reports.vue");
+const UserGuide = () => import("../pages/UserGuide.vue");
 const Profile = () => import("../pages/Profile.vue");
 const MobilePairing = () => import("../components/MobilePairing.vue");
 const Settings = () => import("../pages/Settings.vue");
@@ -45,6 +46,7 @@ const routes = [
   { path: "/reports", component: Reports, name: "Reports", meta: { requiresAuth: true } },
   { path: "/management-reports", component: ManagementReports, name: "ManagementReports", meta: { requiresAuth: true } },
   { path: "/reconciliations", component: Reconciliations, name: "Reconciliations", meta: { requiresAuth: true } },
+  { path: "/guide", component: UserGuide, name: "UserGuide", meta: { requiresAuth: true } },
   { path: "/profile", component: Profile, name: "Profile", meta: { requiresAuth: true } },
   { path: "/association-mobile", component: MobilePairing, name: "MobilePairing", meta: { requiresAuth: true } },
   { path: "/settings", component: Settings, name: "Settings", meta: { requiresAuth: true } },

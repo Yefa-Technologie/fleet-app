@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,13 +13,14 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Feather, MaterialIcons } from "@expo/vector-icons";
+import { Feather } from "@expo/vector-icons";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import FleetBackground, { fleetLogo } from "../components/FleetBackground";
 import Screen from "../components/Screen";
 import ServerSettings from "../components/ServerSettings";
 import { useAuth } from "../context/AuthContext";
 
-const LoginScreen = () => {
+const LoginScreen = ({ navigation }) => {
   const { width } = useWindowDimensions();
   const isTablet = width >= 900;
   const { login, loginWithFingerprint, rememberedAccount, localLockMode, setError, error } = useAuth();
@@ -89,6 +91,7 @@ const LoginScreen = () => {
         <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={[styles.shell, isTablet && styles.shellTablet]}>
           <View style={[styles.hero, isTablet && styles.heroTablet]}>
+            <FleetBackground />
             <View style={styles.heroTop}>
               <View style={styles.brandChip}>
                 <Text style={styles.brandChipText}>FLEETENERGY</Text>
@@ -96,7 +99,7 @@ const LoginScreen = () => {
               <ServerSettings compact disabled={loading} onChanged={() => { setNumber(""); setPassword(""); setPairingCode(""); setUseLicense(false); setAssociateAnother(false); setEnterCode(false); setChoosePassword(false); }} />
             </View>
             <View style={styles.heroLogo}>
-              <MaterialIcons name="local-gas-station" size={26} color="#4f46e5" />
+              <Image source={fleetLogo} style={styles.heroLogoImage} resizeMode="contain" accessible={false} />
             </View>
             <Text style={[styles.heroTitle, isTablet && styles.heroTitleTablet]}>Système de Gestion</Text>
             <Text style={[styles.heroSubtitle, isTablet && styles.heroSubtitleTablet]}>Flotte & Énergie</Text>
@@ -189,6 +192,9 @@ const LoginScreen = () => {
                 <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Associer un autre compte"}</Text>
               </TouchableOpacity>
             )}
+            <TouchableOpacity style={styles.pairButton} onPress={() => navigation.navigate("GuideMobile")} accessibilityRole="button">
+              <Text style={styles.pairLabel}>Guide utilisateur</Text>
+            </TouchableOpacity>
             {!connectingKnownAccount && <>
             <TouchableOpacity style={styles.pairButton} onPress={openScanner} disabled={loading}>
               <Text style={styles.pairLabel}>{validPairingCode ? "Scanner un autre QR" : "Associer ce téléphone"}</Text>
@@ -264,6 +270,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     letterSpacing: 0.4,
   },
+  heroLogoImage: { width: 38, height: 38 },
   heroLogo: {
     marginTop: 10,
     width: 62,

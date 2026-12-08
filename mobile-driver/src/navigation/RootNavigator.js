@@ -2,6 +2,8 @@ import React from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import FleetBackground from "../components/FleetBackground";
+import MobileUserGuide from "../screens/MobileUserGuide";
 import LoginScreen from "../screens/LoginScreen";
 import DriverTabs from "./DriverTabs";
 import StationManagerNavigator from "./StationManagerNavigator";
@@ -16,6 +18,7 @@ const RootNavigator = () => {
   if (loading) {
     return (
       <View style={styles.center}>
+        <FleetBackground />
         <ActivityIndicator size="large" color="#1d4ed8" />
       </View>
     );
@@ -32,6 +35,7 @@ const RootNavigator = () => {
         ) : (
           <Stack.Screen name="DriverTabs" component={DriverTabs} />
         )}
+        <Stack.Screen name="GuideMobile" component={MobileUserGuide} options={{ headerShown: true, title: "Guide mobile" }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

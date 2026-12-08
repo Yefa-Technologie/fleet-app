@@ -1,3 +1,4 @@
+import FleetBackground from "../components/FleetBackground";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -153,6 +154,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <FleetBackground />
       <KeyboardAvoidingView
         style={styles.kav}
         behavior={Platform.OS === "ios" ? "padding" : "height"}

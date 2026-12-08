@@ -1,5 +1,5 @@
 // vite.config.js
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
 
@@ -8,6 +8,9 @@ export default defineConfig({
   
   // Configuration du serveur
   server: {
+    fs: {
+      allow: [searchForWorkspaceRoot(__dirname), path.resolve(__dirname, '../mobile-driver/assets/guide')]
+    },
     port: 5173, // Changez à 5173 pour éviter les problèmes CORS
     host: true,
     open: true,

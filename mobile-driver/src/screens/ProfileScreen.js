@@ -34,7 +34,7 @@ const rowS = StyleSheet.create({
 });
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
-const ProfileScreen = () => {
+const ProfileScreen = ({ navigation }) => {
   const { user, apiUrl, logout, isDriver } = useAuth();
   const [showQR, setShowQR] = useState(false);
 
@@ -60,6 +60,10 @@ const ProfileScreen = () => {
     <Screen>
       <CompanyHeader subtitle={subtitle} showAccount={false} />
       <ServerSettings />
+      <TouchableOpacity style={styles.guideBtn} onPress={() => navigation.navigate("GuideMobile")} accessibilityRole="button">
+        <Ionicons name="book-outline" size={20} color="#1d4ed8" />
+        <Text style={styles.guideText}>Guide utilisateur</Text>
+      </TouchableOpacity>
       <DeviceLock />
 
       {/* ── Modal QR code ────────────────────────────────────────────── */}
@@ -150,6 +154,8 @@ const ProfileScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  guideBtn: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 8, backgroundColor: "#eff6ff" },
+  guideText: { color: "#1e3a8a", fontWeight: "700" },
   // Avatar
   avatarSection: { alignItems: "center", gap: 8, paddingVertical: 8 },
   userName: { fontSize: 20, fontWeight: "800", color: "#0f172a", textAlign: "center" },
