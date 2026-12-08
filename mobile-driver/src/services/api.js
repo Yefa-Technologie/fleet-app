@@ -19,7 +19,7 @@ export const setApiConnection = (baseURL, token) => {
 };
 
 export const authApi = {
-  login: (phone, password, credential, pairing) => api.post("/mobile/access/login", { phone, password, credential, pairing }),
+  login: (identifier, password, credential, pairing) => api.post("/mobile/access/login", { ...identifier, password, credential, pairing }),
   me: () => api.get("/auth/me"),
 };
 

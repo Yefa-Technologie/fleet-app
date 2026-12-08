@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { randomUUID } from "expo-crypto";
 import { DEFAULT_SERVER, getServerApiUrl, normalizeLocalApiUrl } from "../config";
 import { authApi, setApiConnection } from "../services/api";
-import { clearLocalLock, enableLocalLock, getDeviceCredential, readLocalLock, readSessionSecret, saveSessionSecret, setDeviceCredential, unlockDevice } from "../services/deviceSecurity";
+import { clearLocalLock, enableLocalLock, getDeviceCredential, normalizePhone, readLocalLock, readSessionSecret, saveSessionSecret, setDeviceCredential, unlockDevice } from "../services/deviceSecurity";
 
 const CONNECTION_KEY = "@driver_connection";
 const DEFAULT_CONNECTION = { server: DEFAULT_SERVER, session: null };
@@ -118,16 +118,19 @@ export const AuthProvider = ({ children }) => {
     bootstrap();
   }, []);
 
-  const login = async (phone, password, pairingCode) => {
+  const login = async (number, password, pairingCode, useLicense) => {
     setError("");
     const origin = connectionRef.current;
     const apiUrl = getServerApiUrl(origin.server);
-    const digits = phone.replace(/[\s().-]/g, "").replace(/^00/, "+");
-    phone = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
-    const credential = pairingCode || await getDeviceCredential(apiUrl, phone);
+    const digits = number.replace(/[\s().-]/g, "").replace(/^00/, "+");
+    const phone = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
+    const licenseNo = number.trim().toUpperCase();
+    const identifier = useLicense ? { licenseNo } : { phone };
+    const deviceKey = useLicense ? "license:" + licenseNo : phone;
+    const credential = pairingCode || await getDeviceCredential(apiUrl, deviceKey);
     if (!credential) throw new Error("Associe d’abord ce téléphone avec le QR code fourni depuis Association mobile sur FleetEnergy web.");
     if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
-    const response = await authApi.login(phone, password, credential, Boolean(pairingCode));
+    const response = await authApi.login(identifier, password, credential, Boolean(pairingCode));
     const nextToken = response?.data?.token;
     const nextUser = response?.data?.user;
 
@@ -139,7 +142,9 @@ export const AuthProvider = ({ children }) => {
       throw new Error("Cet accès mobile ne donne pas accès à l’application mobile.");
     }
     const mobileUser = normalizeMobileUser(nextUser);
-    if (response.data.deviceSecret) await setDeviceCredential(apiUrl, phone, response.data.deviceSecret);
+    const deviceSecret = response.data.deviceSecret || credential;
+    if (nextUser.phone) await setDeviceCredential(apiUrl, nextUser.phone, deviceSecret);
+    if (nextUser.licenseNo) await setDeviceCredential(apiUrl, "license:" + nextUser.licenseNo, deviceSecret);
 
     const saved = await updateConnection((current) => current === origin
       ? { ...current, session: { apiUrl, key: randomUUID(), token: nextToken, user: mobileUser } }

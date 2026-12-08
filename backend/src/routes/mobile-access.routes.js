@@ -21,6 +21,7 @@ const limit = rateLimit({
 });
 const phoneNumber = z.string().max(32).transform(value => value.trim().replace(/[\s().-]/g, "").replace(/^00/, "+").replace(/^0(?=\d{9}$)/, "+2250"))
   .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/));
+const licenseNumber = z.string().trim().min(1).max(64).regex(/^[\p{L}\p{N}][\p{L}\p{N} .\/-]*$/u).transform(value => value.toUpperCase());
 const mobilePassword = z.string().regex(/^[A-Za-z0-9]{4,64}$/);
 const secret = z.string().regex(/^[a-f0-9]{64}$/);
 const setupSchema = z.object({
@@ -28,10 +29,14 @@ const setupSchema = z.object({
   role: z.enum(["SUPER_ADMIN", "FLEET_MANAGER", "STATION_MANAGER", "DRIVER"]),
   assignedVehicleId: z.string().min(1).max(128).optional(),
   assignedStationId: z.string().min(1).max(128).optional(),
-  phone: phoneNumber,
+  phone: phoneNumber.optional(),
+  licenseNo: licenseNumber.optional(),
   password: mobilePassword,
 });
-const loginSchema = z.object({ phone: phoneNumber, password: mobilePassword, credential: secret, pairing: z.boolean() });
+const loginSchema = z.object({
+  phone: phoneNumber.optional(), licenseNo: licenseNumber.optional(),
+  password: mobilePassword, credential: secret, pairing: z.boolean(),
+}).refine(({ phone, licenseNo }) => Boolean(phone) !== Boolean(licenseNo));
 const deviceLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 8,
@@ -47,7 +52,7 @@ router.get("/devices", manage, async (req, res, next) => {
     res.set("Cache-Control", "no-store").json(await prisma.mobileAccess.findMany({
       orderBy: { name: "asc" },
       select: {
-        id: true, name: true, phone: true, role: true, pairingExpiresAt: true,
+        id: true, name: true, phone: true, licenseNo: true, role: true, pairingExpiresAt: true,
         devices: { select: { id: true, createdAt: true }, orderBy: { createdAt: "asc" } },
       },
     }));
@@ -56,8 +61,14 @@ router.get("/devices", manage, async (req, res, next) => {
 
 router.post("/pairing", manage, limit, async (req, res, next) => {
   const input = setupSchema.safeParse(req.body);
-  if (!input.success) return res.status(400).json({ message: "Vérifiez le nom, le téléphone, le rôle et le mot de passe mobile (4 à 64 lettres ou chiffres)." });
-  const { phone, password, name, role, assignedVehicleId, assignedStationId } = input.data;
+  if (!input.success) return res.status(400).json({ message: "Vérifiez le nom, le téléphone ou le permis, le rôle et le mot de passe mobile (4 à 64 lettres ou chiffres)." });
+  const { phone, licenseNo, password, name, role, assignedVehicleId, assignedStationId } = input.data;
+  if (role === "DRIVER" && !licenseNo) {
+    return res.status(400).json({ message: "Le numéro de permis est requis pour un chauffeur." });
+  }
+  if (!phone && !licenseNo) {
+    return res.status(400).json({ message: "Indiquez un numéro de téléphone ou de permis." });
+  }
   try {
     if (role === "DRIVER" && (!assignedVehicleId || !await prisma.vehicle.findUnique({ where: { id: assignedVehicleId }, select: { id: true } }))) {
       return res.status(400).json({ message: "Sélectionnez un véhicule pour le chauffeur." });
@@ -68,14 +79,14 @@ router.post("/pairing", manage, limit, async (req, res, next) => {
     const code = newSecret();
     const expiresAt = new Date(Date.now() + 5 * 60_000);
     await prisma.mobileAccess.create({ data: {
-      name, role, phone, passwordHash: await bcrypt.hash(password, 12),
+      name, role, phone, licenseNo, passwordHash: await bcrypt.hash(password, 12),
       assignedVehicleId: role === "DRIVER" ? assignedVehicleId : null,
       assignedStationId: role === "STATION_MANAGER" ? assignedStationId : null,
       pairingHash: hashSecret(code), pairingExpiresAt: expiresAt,
     } });
-    res.set("Cache-Control", "no-store").json({ code, expiresAt, phone });
+    res.set("Cache-Control", "no-store").json({ code, expiresAt, phone, licenseNo });
   } catch (error) {
-    if (error.code === "P2002") return res.status(409).json({ message: "Ce numéro dispose déjà d’un accès mobile. Révoquez-le pour associer un nouvel appareil." });
+    if (error.code === "P2002") return res.status(409).json({ message: "Ce numéro de téléphone ou de permis dispose déjà d’un accès mobile. Révoquez-le pour associer un nouvel appareil." });
     next(error);
   }
 });
@@ -91,11 +102,11 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
   const input = loginSchema.safeParse(req.body);
   const denied = () => res.status(401).json({ message: "Numéro, mot de passe ou association invalide. Vérifiez le serveur sélectionné." });
   if (!input.success) return denied();
-  const { phone, password, credential, pairing } = input.data;
+  const { phone, licenseNo, password, credential, pairing } = input.data;
   const credentialHash = hashSecret(credential);
   try {
     const access = await prisma.mobileAccess.findUnique({
-      where: { phone },
+      where: phone ? { phone } : { licenseNo },
     });
     if (!access || !mobileRoles.includes(access.role)) return denied();
     if (pairing && (access.pairingHash !== credentialHash || !(access.pairingExpiresAt > new Date()))) return denied();

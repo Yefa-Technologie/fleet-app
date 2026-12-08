@@ -4,9 +4,9 @@ import * as LocalAuthentication from "expo-local-authentication";
 
 const hash = (value) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, value);
 export const normalizePhone = (phone) => phone.trim().replace(/[\s().-]/g, "").replace(/^00/, "+");
-const deviceKey = async (apiUrl, phone) => "fleet-device-" + await hash(apiUrl + "|" + normalizePhone(phone));
-export const getDeviceCredential = async (apiUrl, phone) => SecureStore.getItemAsync(await deviceKey(apiUrl, phone));
-export const setDeviceCredential = async (apiUrl, phone, secret) => SecureStore.setItemAsync(await deviceKey(apiUrl, phone), secret);
+const deviceKey = async (apiUrl, identifier) => "fleet-device-" + await hash(apiUrl + "|" + identifier);
+export const getDeviceCredential = async (apiUrl, identifier) => SecureStore.getItemAsync(await deviceKey(apiUrl, identifier));
+export const setDeviceCredential = async (apiUrl, identifier, secret) => SecureStore.setItemAsync(await deviceKey(apiUrl, identifier), secret);
 
 const sessionKey = "fleet-mobile-session";
 const lockKey = "fleet-mobile-lock";

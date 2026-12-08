@@ -1,7 +1,7 @@
 <template>
   <section class="mobile-pairing">
     <h1>Association mobile</h1>
-    <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit le numéro et le mot de passe ci-dessous, puis scanne le QR code.</p>
+    <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit son numéro de téléphone ou de permis et le mot de passe ci-dessous, puis scanne le QR code.</p>
     <form @submit.prevent="createCode">
       <label>Nom affiché <input v-model.trim="name" maxlength="120" required /></label>
       <label>Rôle mobile
@@ -21,7 +21,11 @@
           <option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option>
         </select>
       </label>
-      <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" required /></label>
+      <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" /></label>
+      <label>Numéro de permis
+        <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" :required="role === 'DRIVER'" />
+      </label>
+      <p>Indique au moins un numéro. Le permis est obligatoire pour un chauffeur.</p>
       <p>Pour un numéro ivoirien, tu peux saisir les dix chiffres. Pour un autre pays, indique le préfixe international.</p>
       <label>Mot de passe mobile <input v-model="password" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{4,64}" required /></label>
       <p>Le mot de passe mobile contient au moins quatre lettres ou chiffres.</p>
@@ -30,7 +34,7 @@
     <p v-if="message" role="status">{{ message }}</p>
     <div v-if="code" ref="result">
       <canvas v-show="qrReady" ref="qrCanvas" role="img" aria-label="QR code d’association FleetEnergy"></canvas>
-      <p>Dans FleetEnergy mobile, utilise <strong>{{ pairedPhone }}</strong> et scanne le QR code ou saisis le code ci-dessous avant {{ expiry }}. Le code ne fonctionne qu’une fois.</p>
+      <p>Dans FleetEnergy mobile, utilise <strong>{{ pairedIdentifier }}</strong> et scanne le QR code ou saisis le code ci-dessous avant {{ expiry }}. Le code ne fonctionne qu’une fois.</p>
       <label>Code d’association à copier <input :value="code" readonly @focus="$event.target.select()" /></label>
     </div>
     <h2>Accès mobiles</h2>
@@ -38,7 +42,7 @@
     <p v-else-if="!accesses.length">Aucun accès mobile enregistré.</p>
     <ul v-else class="access-list">
       <li v-for="access in accesses" :key="access.id">
-        <div><strong>{{ access.name }}</strong> · {{ access.phone }} · {{ roles[access.role] || access.role }}
+        <div><strong>{{ access.name }}</strong> · {{ [access.phone, access.licenseNo].filter(Boolean).join(" · ") }} · {{ roles[access.role] || access.role }}
           <div>{{ access.devices.length ? 'Appareil associé' : 'En attente d’association' }}</div>
         </div>
         <button type="button" class="secondary" :disabled="busy" @click="revoke(access)">Révoquer</button>
@@ -53,6 +57,7 @@ import QRCode from "qrcode";
 import api from "../services/api";
 
 const phone = ref("");
+const licenseNo = ref("");
 const password = ref("");
 const roles = {
   DRIVER: "Chauffeur",
@@ -92,7 +97,7 @@ const qrCanvas = ref(null);
 const qrReady = ref(false);
 const result = ref(null);
 const code = ref("");
-const pairedPhone = ref("");
+const pairedIdentifier = ref("");
 const expiry = ref("");
 const busy = ref(false);
 const message = ref("");
@@ -107,13 +112,13 @@ async function createCode() {
   message.value = "";
   try {
     const { data } = await api.post("/mobile/access/pairing", {
-      phone: number, password: password.value, name: name.value, role: role.value,
+      phone: number || undefined, licenseNo: licenseNo.value || undefined, password: password.value, name: name.value, role: role.value,
       assignedVehicleId: role.value === "DRIVER" ? vehicleId.value : undefined,
       assignedStationId: role.value === "STATION_MANAGER" ? stationId.value : undefined,
     });
     if (!/^[a-f0-9]{64}$/.test(data?.code || "")) throw new Error("Missing pairing code");
     code.value = data.code;
-    pairedPhone.value = data.phone || number;
+    pairedIdentifier.value = [data.phone || number, data.licenseNo || licenseNo.value].filter(Boolean).join(" ou ");
     expiry.value = new Date(data.expiresAt).toLocaleTimeString("fr-FR");
     password.value = "";
     await nextTick();

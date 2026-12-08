@@ -75,5 +75,5 @@ eas build -p ios
 
 ## Sécurité côté rôle
 
-Dans FleetEnergy web, ouvre **Administration → Association mobile** pour créer un accès mobile avec un numéro de téléphone et un mot de passe de quatre lettres ou chiffres minimum. À la première connexion, saisis ces identifiants et scanne le QR code à usage unique valable cinq minutes. Révoque un appareil perdu depuis la même page.
+Dans FleetEnergy web, ouvre **Administration → Association mobile** pour créer un accès mobile avec un numéro de téléphone ou de permis et un mot de passe de quatre lettres ou chiffres minimum. Le permis est obligatoire pour les chauffeurs. À la première connexion, saisis ces identifiants et scanne le QR code à usage unique valable cinq minutes. Révoque un appareil perdu depuis la même page.
 Le backend vérifie l’accès au parc, au contact des chauffeurs et aux alertes selon le rôle. Le bouton d’appel ouvre le composeur du téléphone.

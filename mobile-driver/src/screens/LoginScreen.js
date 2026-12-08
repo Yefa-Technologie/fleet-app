@@ -22,7 +22,8 @@ const LoginScreen = () => {
   const { width } = useWindowDimensions();
   const isTablet = width >= 900;
   const { login, setError, error } = useAuth();
-  const [phone, setPhone] = useState("");
+  const [number, setNumber] = useState("");
+  const [useLicense, setUseLicense] = useState(false);
   const [password, setPassword] = useState("");
   const [pairingCode, setPairingCode] = useState("");
   const [enterCode, setEnterCode] = useState(false);
@@ -35,7 +36,7 @@ const LoginScreen = () => {
     setLoading(true);
     setError("");
     try {
-      await login(phone.trim(), password, pairingCode);
+      await login(number.trim(), password, pairingCode, useLicense);
     } catch (e) {
       setError(e?.response?.data?.message || e.message || "Erreur de connexion");
     } finally {
@@ -92,18 +93,21 @@ const LoginScreen = () => {
             <Text style={[styles.welcome, isTablet && styles.welcomeTablet]}>Bienvenue !</Text>
             <Text style={styles.welcomeSub}>Connectez-vous pour accéder à votre espace.</Text>
 
-            <Text style={styles.label}>Numéro de téléphone</Text>
+            <TouchableOpacity onPress={() => { setUseLicense(current => !current); setNumber(""); }} accessibilityRole="button">
+              <Text style={styles.pairLabel}>{useLicense ? "Utiliser le téléphone" : "Utiliser le permis"}</Text>
+            </TouchableOpacity>
+            <Text style={styles.label}>{useLicense ? "Numéro de permis" : "Numéro de téléphone"}</Text>
             <View style={styles.inputWrap}>
               <Feather name="credit-card" size={18} color="#94a3b8" style={styles.inputIcon} />
               <TextInput
                 style={styles.input}
-                placeholder="+2250700000000"
+                placeholder={useLicense ? "AB123456" : "+2250700000000"}
                 placeholderTextColor="#64748b"
                 autoCapitalize="none"
-                keyboardType="phone-pad"
+                keyboardType={useLicense ? "default" : "phone-pad"}
                 autoCorrect={false}
-                value={phone}
-                onChangeText={setPhone}
+                value={number}
+                onChangeText={setNumber}
               />
             </View>
 
@@ -129,9 +133,9 @@ const LoginScreen = () => {
             {!!error && <Text style={styles.error}>{error}</Text>}
 
             <TouchableOpacity
-              style={[styles.button, (loading || !phone || !password) && styles.buttonDisabled]}
+              style={[styles.button, (loading || !number || !password) && styles.buttonDisabled]}
               onPress={onSubmit}
-              disabled={loading || !phone || !password}
+              disabled={loading || !number || !password}
             >
               {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Se connecter</Text>}
             </TouchableOpacity>

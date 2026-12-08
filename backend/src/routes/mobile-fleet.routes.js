@@ -37,7 +37,7 @@ router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
     const phones = new Map(drivers.map(driver => [driver.licenseNo, driver.phone]));
     const byVehicle = new Map();
     for (const driver of mobileDrivers) {
-      if (!byVehicle.has(driver.assignedVehicleId)) byVehicle.set(driver.assignedVehicleId, { name: driver.name, phone: driver.phone });
+      if (!byVehicle.has(driver.assignedVehicleId) && driver.phone) byVehicle.set(driver.assignedVehicleId, { name: driver.name, phone: driver.phone });
     }
     for (const account of accounts) {
       if (!byVehicle.has(account.assignedVehicleId)) {

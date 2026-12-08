@@ -44,7 +44,8 @@ model MobileAccess {
   role              UserRole
   assignedVehicleId String?
   assignedStationId String?
-  phone             String         @unique
+  phone             String?        @unique
+  licenseNo         String?        @unique
   passwordHash      String
   pairingHash       String?        @unique
   pairingExpiresAt  DateTime?
