@@ -6,18 +6,13 @@
     </button>
     <p v-if="message" role="status">{{ message }}</p>
     <div id="mobile-pairing-form" v-show="showForm">
+      <p>Pour créer ou associer un chauffeur, ouvre Utilisateurs.</p>
       <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit son numéro de téléphone ou de permis et le mot de passe ci-dessous, puis scanne le QR code.</p>
       <form @submit.prevent="createCode">
         <label>Nom affiché <input v-model.trim="name" maxlength="120" required /></label>
         <label>Rôle mobile
           <select v-model="role" required>
-            <option v-for="(label, key) in roles" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
-        <label v-if="role === 'DRIVER'">Véhicule
-          <select v-model="vehicleId" required>
-            <option disabled value="">Sélectionner un véhicule</option>
-            <option v-for="vehicle in vehicles" :key="vehicle.id" :value="vehicle.id">{{ vehicle.plate }}</option>
+            <option v-for="(label, key) in pairableRoles" :key="key" :value="key">{{ label }}</option>
           </select>
         </label>
         <label v-if="role === 'STATION_MANAGER'">Station
@@ -28,9 +23,9 @@
         </label>
         <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" /></label>
         <label>Numéro de permis
-          <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" :required="role === 'DRIVER'" />
+          <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" />
         </label>
-        <p>Indique au moins un numéro. Le permis est obligatoire pour un chauffeur.</p>
+        <p>Indique au moins un numéro.</p>
         <p>Pour un numéro ivoirien, tu peux saisir les dix chiffres. Pour un autre pays, indique le préfixe international.</p>
         <label>Mot de passe mobile <input v-model="password" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{4,64}" required /></label>
         <p>Le mot de passe mobile contient au moins quatre lettres ou chiffres.</p>
@@ -70,11 +65,10 @@ const roles = {
   FLEET_MANAGER: "Superviseur de flotte",
   SUPER_ADMIN: "Super-administrateur",
 };
+const pairableRoles = Object.fromEntries(Object.entries(roles).filter(([role]) => role !== "DRIVER"));
 const name = ref("");
 const role = ref("FLEET_MANAGER");
-const vehicleId = ref("");
 const stationId = ref("");
-const vehicles = ref([]);
 const stations = ref([]);
 const accesses = ref([]);
 const listError = ref("");
@@ -89,13 +83,12 @@ async function loadAccesses() {
 }
 
 onMounted(async () => {
-  const [vehicleResponse, stationResponse] = await Promise.allSettled([
-    api.get("/vehicles"), api.get("/stations"), loadAccesses(),
+  const [stationResponse] = await Promise.allSettled([
+    api.get("/stations"), loadAccesses(),
   ]);
-  if (vehicleResponse.status === "fulfilled") vehicles.value = vehicleResponse.value.data;
   if (stationResponse.status === "fulfilled") stations.value = stationResponse.value.data;
-  if (vehicleResponse.status === "rejected" || stationResponse.status === "rejected") {
-    message.value = "Impossible de charger tous les véhicules et stations.";
+  if (stationResponse.status === "rejected") {
+    message.value = "Impossible de charger les stations.";
   }
 });
 const qrCanvas = ref(null);
@@ -124,7 +117,6 @@ async function createCode() {
   try {
     const { data } = await api.post("/mobile/access/pairing", {
       phone: number || undefined, licenseNo: licenseNo.value || undefined, password: password.value, name: name.value, role: role.value,
-      assignedVehicleId: role.value === "DRIVER" ? vehicleId.value : undefined,
       assignedStationId: role.value === "STATION_MANAGER" ? stationId.value : undefined,
     });
     if (!/^[a-f0-9]{64}$/.test(data?.code || "")) throw new Error("Missing pairing code");

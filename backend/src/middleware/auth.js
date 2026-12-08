@@ -3,7 +3,7 @@ import { prisma } from "../prisma.js";
 import { extractAssignedStationIds } from "../utils/userScope.js";
 import { getRolePermission, isDeveloperAccount } from "../services/role-permissions.js";
 
-import { mobileProfile } from "../utils/mobileProfile.js";
+import { activeMobileDriver, mobileProfile } from "../utils/mobileProfile.js";
 
 const mobileReadPaths = new Set([
   "/api/auth/me", "/api/mobile/fleet", "/api/mobile/alerts",
@@ -14,9 +14,9 @@ const mobileReadPaths = new Set([
 
 async function authorizeMobile(req, res, next, payload, requiredRoles) {
   const device = await prisma.mobileDevice.findFirst({
-    where: { id: payload.mobileDeviceId, accessId: payload.userId }, include: { access: true },
+    where: { id: payload.mobileDeviceId, accessId: payload.userId }, include: { access: { include: { driverUser: true } } },
   });
-  if (!device || device.access.role === "VIEWER") return res.status(401).json({ message: "Appareil révoqué. Associez-le de nouveau." });
+  if (!device || device.access.role === "VIEWER" || !activeMobileDriver(device.access)) return res.status(401).json({ message: "Appareil révoqué. Associez-le de nouveau." });
   const profile = mobileProfile(device.access);
   const path = (req.baseUrl + req.path).replace(/\/$/, "");
   const fleetDetails = req.baseUrl === "/api/mobile" && req.route.path === "/fleet/:id";

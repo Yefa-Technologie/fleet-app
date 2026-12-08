@@ -280,7 +280,7 @@ router.post('/login', async (req, res) => {
       });
     }
 
-    if (user.isActive === false) {
+    if (user.isActive === false || !user.email) {
       await recordLoginAttempt({
         userId: user.id,
         email: user.email || rawIdentifier,

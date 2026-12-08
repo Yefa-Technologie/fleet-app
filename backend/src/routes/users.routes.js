@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { prisma } from "../prisma.js";
@@ -13,6 +14,45 @@ const editableUserWhere = (id, actor) => isDeveloperAccount(actor)
   : { id, role: { not: "SUPER_ADMIN" }, NOT: { roles: { has: "SUPER_ADMIN" } } };
 const USER_ROLE_VALUES = ["SUPER_ADMIN", "FLEET_MANAGER", "FUEL_MANAGER", "STATION_MANAGER", "VEHICLE_MANAGER", "DRIVER", "VIEWER"];
 const normalizeLicenseNo = (value) => String(value || "").trim().toUpperCase();
+
+const driverPhone = value => String(value || "").trim().replace(/[\s().-]/g, "").replace(/^00/, "+").replace(/^0(?=\d{9}$)/, "+2250") || null;
+const validDriverPhone = phone => !phone || /^\+[1-9]\d{7,14}$/.test(phone);
+const validMobileLicense = value => value.length <= 64 && /^[\p{L}\p{N}][\p{L}\p{N} .\/-]*$/u.test(value);
+const validMobilePassword = value => typeof value === "string" && /^[A-Za-z0-9]{4,64}$/.test(value);
+
+async function syncDriverMobileAccess(tx, user, { previousLicense, pairMobile, passwordHash }) {
+  const existing = await tx.mobileAccess.findFirst({ where: { driverUserId: user.id } })
+    || (user.licenseNo && await tx.mobileAccess.findFirst({
+      where: { role: "DRIVER", driverUserId: null, licenseNo: previousLicense || user.licenseNo },
+    }));
+  const isDriver = user.role === "DRIVER" || user.roles.includes("DRIVER");
+  if (!isDriver) {
+    if (existing?.driverUserId) await tx.mobileAccess.delete({ where: { id: existing.id } });
+    return null;
+  }
+  if (!existing && !pairMobile) return null;
+
+  if (!user.phone && existing?.phone && !existing.driverUserId) {
+    user.phone = existing.phone;
+    await tx.user.update({ where: { id: user.id }, data: { phone: user.phone } });
+  }
+  const code = pairMobile ? randomBytes(32).toString("hex") : null;
+  const expiresAt = code ? new Date(Date.now() + 5 * 60_000) : null;
+  const fields = {
+    name: user.name, licenseNo: user.licenseNo, phone: user.phone,
+    role: "DRIVER", driverUserId: user.id, assignedVehicleId: user.assignedVehicleId,
+    ...(passwordHash && { passwordHash }),
+    ...(code && { pairingHash: createHash("sha256").update(code).digest("hex"), pairingExpiresAt: expiresAt }),
+  };
+  if (existing) {
+    await tx.mobileAccess.update({ where: { id: existing.id }, data: fields });
+    if (passwordHash || !user.isActive) await tx.mobileDevice.deleteMany({ where: { accessId: existing.id } });
+  } else {
+    await tx.mobileAccess.create({ data: fields });
+  }
+  return code ? { code, expiresAt, phone: fields.phone, licenseNo: fields.licenseNo } : null;
+}
+
 const normalizeRole = (value, fallback = "VIEWER") => {
   const role = String(value || fallback).trim().toUpperCase();
   return USER_ROLE_VALUES.includes(role) ? role : fallback;
@@ -23,9 +63,9 @@ const normalizeAdditionalRoles = (roles = [], primaryRole = "VIEWER") => {
   return unique.filter((r) => r !== primary);
 };
 
-const findDriverByVehicle = async (vehicleId, excludeUserId = null) => {
+const findDriverByVehicle = async (vehicleId, excludeUserId = null, client = prisma) => {
   if (!vehicleId) return null;
-  return prisma.user.findFirst({
+  return client.user.findFirst({
     where: {
       OR: [{ role: "DRIVER" }, { roles: { has: "DRIVER" } }],
       assignedVehicleId: String(vehicleId),
@@ -135,10 +175,10 @@ router.get("/:id/vehicle-history", authPermission("system.users"), async (req, r
     const isFleetManager = req.user?.role === "FLEET_MANAGER";
     const user = await prisma.user.findUnique({
       where: { id: req.params.id },
-      select: { id: true, role: true },
+      select: { id: true, role: true, roles: true },
     });
     if (!user) return res.status(404).json({ message: "Utilisateur introuvable" });
-    if (isFleetManager && String(user.role || "").toUpperCase() !== "DRIVER") {
+    if (isFleetManager && user.role !== "DRIVER" && !user.roles.includes("DRIVER")) {
       return res.status(403).json({ message: "Le gestionnaire flotte ne peut consulter que les chauffeurs." });
     }
 
@@ -163,6 +203,9 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
       name,
       email,
       licenseNo,
+      phone,
+      pairMobile = false,
+      mobilePassword,
       password,
       role = "VIEWER",
       roles = [],
@@ -173,9 +216,7 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
       assignedStationIds = [],
     } = req.body || {};
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: "name, email et password sont requis" });
-    }
+    if (!String(name || "").trim()) return res.status(400).json({ message: "Le nom est requis." });
 
     if (isFleetManager && String(role || "").toUpperCase() !== "DRIVER") {
       return res.status(403).json({ message: "Le gestionnaire flotte ne peut créer que des chauffeurs." });
@@ -190,13 +231,14 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
     if (protectedRole(effectiveRole, effectiveRoles) && !isDeveloperAccount(req.user)) {
       return res.status(403).json({ message: "Seul le compte développeur peut attribuer le rôle Super administrateur." });
     }
+    const hasDriverRole = [effectiveRole, ...effectiveRoles].includes("DRIVER");
     const effectiveIsActive = Boolean(isActive);
-    if (!effectiveIsActive && effectiveRole === "DRIVER" && assignedVehicleId) {
+    if (!effectiveIsActive && hasDriverRole && assignedVehicleId) {
       return res.status(400).json({
         message: "Un chauffeur désactivé doit d'abord être désaffecté de son véhicule.",
       });
     }
-    if (effectiveRole === "DRIVER" && assignedVehicleId) {
+    if (hasDriverRole && assignedVehicleId) {
       const alreadyAssigned = await findDriverByVehicle(assignedVehicleId);
       if (alreadyAssigned) {
         return res.status(409).json({
@@ -204,12 +246,22 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
         });
       }
     }
-    const effectiveAllRoles = Array.from(new Set([effectiveRole, ...effectiveRoles].filter(Boolean)));
-    const hasDriverRole = effectiveAllRoles.includes("DRIVER");
+    const driverOnly = effectiveRole === "DRIVER" && effectiveRoles.length === 0;
+    const cleanEmail = String(email || "").trim().toLowerCase() || null;
+    if ((!driverOnly && !cleanEmail) || (cleanEmail && !password)) {
+      return res.status(400).json({ message: "L’e-mail et le mot de passe web sont requis pour ce compte." });
+    }
+    const cleanPhone = hasDriverRole ? driverPhone(phone) : null;
+    if (!validDriverPhone(cleanPhone)) return res.status(400).json({ message: "Numéro de téléphone invalide." });
+    if (pairMobile && (!hasDriverRole || !effectiveIsActive || !validMobilePassword(mobilePassword))) {
+      return res.status(400).json({ message: "Pour associer un appareil, activez le chauffeur et choisissez un mot de passe mobile de 4 à 64 lettres ou chiffres." });
+    }
+    const mobileHash = pairMobile ? await bcrypt.hash(mobilePassword, 12) : null;
     const cleanLicenseNo = normalizeLicenseNo(licenseNo);
     if (hasDriverRole && !cleanLicenseNo) {
       return res.status(400).json({ message: "Le numéro de permis est requis pour un chauffeur." });
     }
+    if (pairMobile && !validMobileLicense(cleanLicenseNo)) return res.status(400).json({ message: "Numéro de permis invalide pour la connexion mobile." });
     if (hasDriverRole && cleanLicenseNo) {
       const existingLicense = await findUserByLicenseNo(cleanLicenseNo);
       if (existingLicense) {
@@ -217,15 +269,19 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
       }
     }
 
-    const hashed = await bcrypt.hash(String(password), 10);
+    const hashed = await bcrypt.hash(cleanEmail ? String(password) : randomBytes(32).toString("hex"), 10);
     const stationPermissions = asStationPermissions(assignedStationIds);
     const mergedPermissions = Array.from(new Set([...(permissions || []), ...stationPermissions]));
 
-    const user = await prisma.$transaction(async (tx) => {
+    const { user, mobilePairing } = await prisma.$transaction(async (tx) => {
+      if (hasDriverRole && assignedVehicleId && await findDriverByVehicle(assignedVehicleId, null, tx)) {
+        throw Object.assign(new Error("Ce véhicule est déjà affecté à un autre chauffeur."), { status: 409 });
+      }
       const created = await tx.user.create({
         data: {
           name: String(name).trim(),
-          email: String(email).trim().toLowerCase(),
+          email: cleanEmail,
+          phone: cleanPhone,
           licenseNo: hasDriverRole ? cleanLicenseNo : null,
           password: hashed,
           role: effectiveRole,
@@ -248,15 +304,18 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
           userId: created.id,
           previousVehicleId: null,
           nextVehicleId: assignedVehicleId,
-          assignedById: req.user?.id || null,
+          assignedById: req.user?.userId || null,
         });
       }
 
-      return created;
-    });
+      const mobilePairing = await syncDriverMobileAccess(tx, created, { pairMobile, passwordHash: mobileHash });
+      return { user: created, mobilePairing };
+    }, { isolationLevel: "Serializable" });
 
-    res.status(201).json(sanitizeUser(user));
+    res.set("Cache-Control", "no-store").status(201).json({ ...sanitizeUser(user), mobilePairing });
   } catch (e) {
+    if (e.code === "P2034") return res.status(409).json({ message: "Affectation modifiée en même temps. Rechargez puis réessayez." });
+    if (e.code === "P2002") return res.status(409).json({ message: "Cet e-mail, ce permis ou ce téléphone est déjà utilisé." });
     next(e);
   }
 });
@@ -272,6 +331,9 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
       name,
       email,
       licenseNo,
+      phone,
+      pairMobile = false,
+      mobilePassword,
       password,
       role,
       roles,
@@ -300,7 +362,7 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
     const isSuperAdmin = req.user?.role === "SUPER_ADMIN";
     const nextRole = role !== undefined ? normalizeRole(role, "VIEWER") : normalizeRole(current.role, "VIEWER");
     const effectiveRole = isFleetManager ? "DRIVER" : nextRole;
-    if (!isSuperAdmin && roles !== undefined) {
+    if (!isSuperAdmin && Array.isArray(roles) && roles.length) {
       return res.status(403).json({ message: "Seul SUPER_ADMIN peut modifier les rôles additionnels." });
     }
     const nextRoles = roles !== undefined
@@ -313,13 +375,14 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
     if (isDeveloperUserId(id) && (effectiveRole !== "SUPER_ADMIN" || !nextIsActive)) {
       return res.status(400).json({ message: "Le compte développeur doit rester actif et super administrateur." });
     }
+    const hasDriverRole = [effectiveRole, ...nextRoles].includes("DRIVER");
     const nextAssignedVehicleId = assignedVehicleId !== undefined ? assignedVehicleId : current.assignedVehicleId;
-    if (!nextIsActive && effectiveRole === "DRIVER" && nextAssignedVehicleId) {
+    if (!nextIsActive && hasDriverRole && nextAssignedVehicleId) {
       return res.status(400).json({
         message: "Retirez d'abord le véhicule avant de désactiver ce chauffeur.",
       });
     }
-    if (effectiveRole === "DRIVER" && nextAssignedVehicleId) {
+    if (hasDriverRole && nextAssignedVehicleId) {
       const alreadyAssigned = await findDriverByVehicle(nextAssignedVehicleId, id);
       if (alreadyAssigned) {
         return res.status(409).json({
@@ -327,13 +390,23 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
         });
       }
     }
-    const effectiveAllRoles = Array.from(new Set([effectiveRole, ...nextRoles].filter(Boolean)));
-    const hasDriverRole = effectiveAllRoles.includes("DRIVER");
+    const driverOnly = effectiveRole === "DRIVER" && nextRoles.length === 0;
+    const cleanEmail = email === undefined ? current.email : String(email || "").trim().toLowerCase() || null;
+    if ((!driverOnly && !cleanEmail) || (cleanEmail && !current.email && !password)) {
+      return res.status(400).json({ message: "L’e-mail et le mot de passe web sont requis pour ce compte." });
+    }
+    const cleanPhone = hasDriverRole ? (phone === undefined ? current.phone : driverPhone(phone)) : null;
+    if (!validDriverPhone(cleanPhone)) return res.status(400).json({ message: "Numéro de téléphone invalide." });
+    if (pairMobile && (!hasDriverRole || !nextIsActive || !validMobilePassword(mobilePassword))) {
+      return res.status(400).json({ message: "Pour associer un appareil, activez le chauffeur et choisissez un mot de passe mobile de 4 à 64 lettres ou chiffres." });
+    }
+    const mobileHash = pairMobile ? await bcrypt.hash(mobilePassword, 12) : null;
     const currentLicenseNo = normalizeLicenseNo(current.licenseNo);
     const nextLicenseNo = licenseNo !== undefined ? normalizeLicenseNo(licenseNo) : currentLicenseNo;
     if (hasDriverRole && !nextLicenseNo) {
       return res.status(400).json({ message: "Le numéro de permis est requis pour un chauffeur." });
     }
+    if (pairMobile && !validMobileLicense(nextLicenseNo)) return res.status(400).json({ message: "Numéro de permis invalide pour la connexion mobile." });
     if (hasDriverRole && nextLicenseNo) {
       const existingLicense = await findUserByLicenseNo(nextLicenseNo, id);
       if (existingLicense) {
@@ -348,7 +421,8 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
 
     const data = {
       ...(name !== undefined ? { name: String(name).trim() } : {}),
-      ...(email !== undefined ? { email: String(email).trim().toLowerCase() } : {}),
+      ...(email !== undefined ? { email: cleanEmail } : {}),
+      phone: cleanPhone,
       ...(licenseNo !== undefined || role !== undefined || roles !== undefined
         ? { licenseNo: hasDriverRole ? nextLicenseNo : null }
         : {}),
@@ -368,7 +442,8 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
       data.password = await bcrypt.hash(String(password), 10);
     }
 
-    const user = await prisma.$transaction(async (tx) => {
+    const { user, mobilePairing } = await prisma.$transaction(async (tx) => {
+      const before = await tx.user.findUniqueOrThrow({ where: { id }, select: { assignedVehicleId: true } });
       const updated = await tx.user.update({
         where: editableUserWhere(id, req.user),
         data,
@@ -378,21 +453,27 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
         },
       });
 
-      const previousVehicleId = current.assignedVehicleId || null;
-      const historyTargetVehicleId = effectiveRole === "DRIVER" ? (nextAssignedVehicleId || null) : null;
+      const previousVehicleId = before.assignedVehicleId;
+      const historyTargetVehicleId = hasDriverRole ? updated.assignedVehicleId : null;
+      if (historyTargetVehicleId && await findDriverByVehicle(historyTargetVehicleId, id, tx)) {
+        throw Object.assign(new Error("Ce véhicule est déjà affecté à un autre chauffeur."), { status: 409 });
+      }
       await syncUserVehicleHistory({
         tx,
         userId: id,
         previousVehicleId,
         nextVehicleId: historyTargetVehicleId,
-        assignedById: req.user?.id || null,
+        assignedById: req.user?.userId || null,
       });
 
-      return updated;
-    });
+      const mobilePairing = await syncDriverMobileAccess(tx, updated, { previousLicense: currentLicenseNo, pairMobile, passwordHash: mobileHash });
+      return { user: updated, mobilePairing };
+    }, { isolationLevel: "Serializable" });
 
-    res.json(sanitizeUser(user));
+    res.set("Cache-Control", "no-store").json({ ...sanitizeUser(user), mobilePairing });
   } catch (e) {
+    if (e.code === "P2034") return res.status(409).json({ message: "Affectation modifiée en même temps. Rechargez puis réessayez." });
+    if (e.code === "P2002") return res.status(409).json({ message: "Cet e-mail, ce permis ou ce téléphone est déjà utilisé." });
     next(e);
   }
 });

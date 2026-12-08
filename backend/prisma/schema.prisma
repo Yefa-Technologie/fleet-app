@@ -10,7 +10,8 @@ datasource db {
 model User {
   id                 String              @id @default(cuid())
   name               String
-  email              String              @unique
+  email              String?             @unique
+  phone              String?
   licenseNo          String?             @unique
   password           String
   isActive           Boolean             @default(true)
@@ -34,6 +35,8 @@ model User {
   reconValidated              StockReconciliation[]      @relation("ReconciliationValidator")
   stockAuditLogs              StockAuditLog[]            @relation("StockAuditUser")
 
+  driverMobileAccess          MobileAccess?     @relation("DriverMobileAccess")
+
   @@index([assignedStationId])
   @@index([assignedVehicleId])
 }
@@ -49,6 +52,8 @@ model MobileAccess {
   passwordHash      String
   pairingHash       String?        @unique
   pairingExpiresAt  DateTime?
+  driverUserId      String?        @unique
+  driverUser        User?          @relation("DriverMobileAccess", fields: [driverUserId], references: [id], onDelete: Cascade)
   devices           MobileDevice[]
 }
 

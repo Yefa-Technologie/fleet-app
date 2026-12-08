@@ -25,9 +25,9 @@ router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
         isActive: true, assignedVehicleId: { not: null },
         OR: [{ role: "DRIVER" }, { roles: { has: "DRIVER" } }],
       }, orderBy: { updatedAt: "desc" }, select: {
-        assignedVehicleId: true, name: true, licenseNo: true,
+        assignedVehicleId: true, name: true, licenseNo: true, phone: true, driverMobileAccess: { select: { phone: true } },
       } }),
-      prisma.mobileAccess.findMany({ where: { role: "DRIVER", assignedVehicleId: { not: null }, devices: { some: {} } },
+      prisma.mobileAccess.findMany({ where: { role: "DRIVER", driverUserId: null, assignedVehicleId: { not: null }, devices: { some: {} } },
         orderBy: { id: "asc" }, select: { assignedVehicleId: true, name: true, phone: true } }),
     ]);
     const licenses = accounts.flatMap(account => account.licenseNo ? [account.licenseNo] : []);
@@ -41,7 +41,7 @@ router.get("/fleet", auth(supervisorRoles), async (_req, res, next) => {
     }
     for (const account of accounts) {
       if (!byVehicle.has(account.assignedVehicleId)) {
-        byVehicle.set(account.assignedVehicleId, { name: account.name, phone: phones.get(account.licenseNo) || null });
+        byVehicle.set(account.assignedVehicleId, { name: account.name, phone: account.phone || account.driverMobileAccess?.phone || phones.get(account.licenseNo) || null });
       }
     }
     res.json(vehicles.map(vehicle => ({ ...vehicle, driver: byVehicle.get(vehicle.id) || null })));

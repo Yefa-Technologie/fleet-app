@@ -57,8 +57,8 @@
           <label>Nom complet</label>
           <input v-model.trim="form.name" type="text" placeholder="Jean Dupont" />
         </div>
-        <div class="field">
-          <label>Email</label>
+        <div v-if="!driverOnly || form.email || editingDriverEmail" class="field">
+          <label>{{ driverOnly ? "E-mail web facultatif" : "E-mail" }}</label>
           <input v-model.trim="form.email" type="email" placeholder="jean@entreprise.com"
             autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" name="create_user_email" />
         </div>
@@ -66,7 +66,11 @@
           <label>Numéro de permis</label>
           <input v-model.trim="form.licenseNo" type="text" placeholder="Ex: AB123456" />
         </div>
-        <div class="field">
+        <div v-if="formHasDriverRole" class="field">
+          <label>Téléphone mobile facultatif</label>
+          <input v-model.trim="form.phone" type="tel" placeholder="0700000000 ou +2250700000000" />
+        </div>
+        <div v-if="!driverOnly || form.email" class="field">
           <label>Mot de passe {{ editingId ? "(laisser vide pour conserver)" : "" }}</label>
           <input v-model="form.password" type="password" placeholder="••••••••"
             autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" name="create_user_password" />
@@ -123,12 +127,34 @@
         {{ success }}
       </div>
 
+      <div v-if="formHasDriverRole" class="field mobile-association-field">
+        <label><input v-model="form.pairMobile" type="checkbox" :disabled="!form.isActive" /> Associer un appareil mobile</label>
+        <template v-if="form.pairMobile && form.isActive">
+          <label>Mot de passe mobile</label>
+          <input v-model="form.mobilePassword" type="password" autocomplete="new-password" placeholder="4 lettres ou chiffres minimum" />
+          <small>La génération d’un nouveau QR déconnecte l’appareil déjà associé.</small>
+        </template>
+      </div>
+
       <div class="form-actions">
         <button class="btn-primary" :disabled="submitting" @click="saveUser">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           {{ submitting ? "Enregistrement…" : (editingId ? "Mettre à jour" : "Créer l'utilisateur") }}
         </button>
         <button v-if="editingId" class="btn-cancel" @click="resetForm">Annuler</button>
+      </div>
+    </div>
+
+    <div v-if="pairing" class="card form-card">
+      <h2>Association mobile</h2>
+      <p>Dans FleetEnergy mobile, utilise {{ [pairing.licenseNo, pairing.phone].filter(Boolean).join(" ou ") }}. Scanne le QR ou saisis le code avant {{ new Date(pairing.expiresAt).toLocaleTimeString("fr-FR") }}.</p>
+      <img v-if="pairingQr" :src="pairingQr" width="180" height="180" alt="QR d’association FleetEnergy" />
+      <div class="field">
+        <label>Code d’association à copier</label>
+        <input :value="pairing.code" readonly @focus="$event.target.select()" />
+      </div>
+      <div class="form-actions">
+        <button class="btn-cancel" type="button" @click="pairing = null">Fermer</button>
       </div>
     </div>
 
@@ -160,7 +186,7 @@
                   <div class="avatar">{{ u.name?.charAt(0)?.toUpperCase() || '?' }}</div>
                   <div>
                     <div class="user-name">{{ u.name }}</div>
-                    <div class="user-email">{{ u.email }}</div>
+                    <div class="user-email">{{ u.email || u.phone }}</div>
                   </div>
                 </div>
               </td>
@@ -311,6 +337,7 @@
 import { computed, onActivated, onMounted, reactive, ref } from "vue";
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
+import QRCode from "qrcode";
 import { canPairMobile } from "../utils/mobileAccess";
 
 const authStore = useAuthStore();
@@ -360,8 +387,13 @@ const availableVehicles = computed(() =>
   (vehicles.value || []).filter((v) => !assignedVehicleIdsByOtherDrivers.value.has(v.id))
 );
 
+const pairing = ref(null);
+const pairingQr = ref("");
+const editingDriverEmail = ref(false);
+const driverOnly = computed(() => form.selectedRoles.length === 1 && form.selectedRoles[0] === "DRIVER");
+
 const form = reactive({
-  name: "", email: "", licenseNo: "", password: "",
+  name: "", email: "", licenseNo: "", phone: "", password: "", pairMobile: false, mobilePassword: "",
   selectedRoles: [], isActive: true,
   assignedVehicleId: "", assignedStationIds: [],
 });
@@ -381,6 +413,8 @@ const stationNames = (ids = []) => {
 
 const resetForm = () => {
   editingId.value = null;
+  editingDriverEmail.value = false;
+  form.phone = ""; form.pairMobile = false; form.mobilePassword = "";
   form.name = ""; form.email = ""; form.licenseNo = ""; form.password = "";
   form.selectedRoles = []; form.isActive = true;
   form.assignedVehicleId = ""; form.assignedStationIds = [];
@@ -443,7 +477,9 @@ const loadConnectedUsers = async () => {
 const startEdit = (u) => {
   editingId.value = u.id;
   form.name = u.name || ""; form.email = u.email || ""; form.licenseNo = u.licenseNo || "";
-  form.password = "";
+  form.password = ""; form.phone = u.phone || "";
+  form.pairMobile = false; form.mobilePassword = "";
+  editingDriverEmail.value = Boolean(u.email);
   const allRoles = Array.from(new Set([u.role, ...(Array.isArray(u.roles) ? u.roles : [])].filter(Boolean)));
   form.selectedRoles = allRoles;
   form.isActive = u.isActive !== false;
@@ -456,8 +492,12 @@ const startEdit = (u) => {
 
 const saveUser = async () => {
   error.value = ""; success.value = "";
-  if (!form.name || !form.email || (!editingId.value && !form.password)) {
-    error.value = "Nom, email et mot de passe (création) sont requis"; return;
+  if (!form.name || (!driverOnly.value && !form.email) || (!editingId.value && form.email && !form.password)) {
+    error.value = "Le nom est requis. Un compte web nécessite un e-mail et un mot de passe à la création."; return;
+  }
+  const pairMobile = formHasDriverRole.value && form.pairMobile && form.isActive;
+  if (pairMobile && !/^[A-Za-z0-9]{4,64}$/.test(form.mobilePassword)) {
+    error.value = "Le mot de passe mobile doit contenir de 4 à 64 lettres ou chiffres."; return;
   }
   if (!computedPrimaryRole.value) { error.value = "Sélectionnez au moins un rôle."; return; }
   if (formHasDriverRole.value && !form.licenseNo) {
@@ -473,7 +513,9 @@ const saveUser = async () => {
   try {
     const primaryRole = computedPrimaryRole.value;
     const payload = {
-      name: form.name, email: form.email,
+      name: form.name, email: form.email || null,
+      phone: formHasDriverRole.value ? form.phone : null,
+      pairMobile, mobilePassword: pairMobile ? form.mobilePassword : undefined,
       licenseNo: formHasDriverRole.value ? form.licenseNo : null,
       role: primaryRole,
       roles: form.selectedRoles.filter((r) => r !== primaryRole),
@@ -483,14 +525,19 @@ const saveUser = async () => {
       assignedStationIds: form.assignedStationIds || [],
     };
     if (form.password) payload.password = form.password;
-    if (editingId.value) {
-      await api.put(`/users/${editingId.value}`, payload);
-      success.value = "Utilisateur mis à jour avec succès";
-    } else {
-      await api.post("/users", payload);
-      success.value = "Utilisateur créé avec succès";
+    const editing = Boolean(editingId.value);
+    const { data } = editing
+      ? await api.put(`/users/${editingId.value}`, payload)
+      : await api.post("/users", payload);
+    resetForm();
+    pairing.value = data.mobilePairing || null;
+    pairingQr.value = "";
+    if (pairing.value) {
+      try { pairingQr.value = await QRCode.toDataURL("FLEET_PAIR:" + pairing.value.code, { width: 180 }); }
+      catch { /* Le code manuel reste disponible. */ }
     }
-    resetForm(); await loadAll();
+    await loadAll();
+    success.value = editing ? "Utilisateur mis à jour avec succès" : "Utilisateur créé avec succès";
   } catch (e) {
     error.value = e?.response?.data?.message || "Erreur de sauvegarde";
   } finally {
@@ -1011,4 +1058,6 @@ tbody tr:last-child td { border-bottom: none; }
   .form-grid { grid-template-columns: 1fr; }
   .stats-bar { flex-wrap: wrap; }
 }
+.mobile-association-field { margin-top: 14px; max-width: 360px; }
+.mobile-association-field input[type="checkbox"] { width: auto; }
 </style>
