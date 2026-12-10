@@ -145,7 +145,7 @@ router.get("/dispenses", auth(ALLOWED_ROLES), async (req, res, next) => {
     // Regrouper par chauffeur
     const byDriver = {};
     for (const d of dispenses) {
-      const key = d.driverId ? (d.driver?.fullName || d.driverId) : "Non renseigné";
+      const key = d.driver?.fullName || d.privateDriverName || d.driverId || "Non renseigné";
       if (!byDriver[key]) byDriver[key] = { driver: key, totalL: 0, totalCost: 0, count: 0 };
       byDriver[key].totalL += d.liters;
       byDriver[key].totalCost += d.liters * (d.unitPrice || 0);
@@ -177,7 +177,7 @@ router.get("/dispenses", auth(ALLOWED_ROLES), async (req, res, next) => {
           id: d.id,
           date: d.dispensedAt,
           vehicle: d.vehicleId ? d.vehicle?.plate : (d.privatePlate || "-"),
-          driverName: d.driver?.fullName || "-",
+          driverName: d.driver?.fullName || d.privateDriverName || "-",
           station: d.station?.name || "-",
           fuelType: d.tank?.fuelType || d.privateFuelType || "-",
           liters: d.liters,
@@ -244,7 +244,7 @@ router.get("/consumption", auth(ALLOWED_ROLES), async (req, res, next) => {
         date: d.dispensedAt,
         liters: d.liters,
         odometerKm: d.odometerKm,
-        driver: d.driver?.fullName || "-",
+        driver: d.driver?.fullName || d.privateDriverName || "-",
         cost: d.liters * (d.unitPrice || 0),
       });
     }

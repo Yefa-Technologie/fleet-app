@@ -14,24 +14,24 @@
             <!-- Ligne 1 : Véhicule, Source et Chauffeur -->
             <div class="row">
               <div class="field flex-2">
-                <label>Véhicule (En Service)</label>
-                <input
-                  v-model.trim="vehicleSearchTerm"
-                  type="text"
-                  class="custom-input mb-8"
-                  placeholder="Rechercher par matricule..."
-                />
-                <select
-                  v-model="form.vehicleId"
-                  @change="handleVehicleChange"
-                  class="custom-input"
-                  :disabled="form.isPrivateVehicle"
-                >
-                  <option value="" disabled>Choisir véhicule...</option>
-                  <option v-for="v in filteredActiveVehicles" :key="v.id" :value="v.id">
-                    {{ v.plate }} [{{ v.fuelType }}] {{ v.model ? `- ${v.model}` : '' }}
-                  </option>
-                </select>
+                <label for="dispense-vehicle">Véhicule (En Service)</label>
+                <SearchableSelect label="Véhicule">
+                  <select
+                    id="dispense-vehicle"
+                    v-model="form.vehicleId"
+                    @change="handleVehicleChange"
+                    class="custom-input"
+                    :disabled="form.isPrivateVehicle"
+                  >
+                    <option value="" disabled>Choisir véhicule...</option>
+                    <option v-for="v in activeVehicles" :key="v.id" :value="v.id">
+                      {{ v.plate }} · {{ vehicleDetails(v) }} · {{ v.fuelType || 'Sans carburant' }}
+                    </option>
+                  </select>
+                </SearchableSelect>
+                <small v-if="selectedVehicle && !form.isPrivateVehicle" class="info-km">
+                  {{ vehicleDetails(selectedVehicle) }}
+                </small>
                 <label class="private-toggle">
                   <input type="checkbox" v-model="form.isPrivateVehicle" @change="handlePrivateToggle" />
                   Véhicule privé (non enregistré)
@@ -61,32 +61,50 @@
                       />
                     </div>
                   </div>
-                  <select v-model="form.privateFuelType" class="custom-input mt-10">
-                    <option value="" disabled>Type carburant du véhicule privé</option>
-                    <option value="DIESEL">DIESEL</option>
-                    <option value="SUPER">SUPER</option>
-                    <option value="LUBRIFIANT">LUBRIFIANT</option>
-                    <option value="HUILE">HUILE</option>
-                  </select>
+                  <SearchableSelect label="Carburant">
+                    <select v-model="form.privateFuelType" class="custom-input mt-10">
+                      <option value="" disabled>Type carburant du véhicule privé</option>
+                      <option value="DIESEL">DIESEL</option>
+                      <option value="SUPER">SUPER</option>
+                      <option value="LUBRIFIANT">LUBRIFIANT</option>
+                      <option value="HUILE">HUILE</option>
+                    </select>
+                  </SearchableSelect>
+                  <div class="field mt-10">
+                    <label for="private-dispense-driver">Chauffeur (optionnel)</label>
+                    <SearchableSelect label="Chauffeur">
+                      <select id="private-dispense-driver" v-model="form.driverId" class="custom-input">
+                        <option value="">Aucun chauffeur</option>
+                        <option :value="MANUAL_DRIVER">Saisir un chauffeur non enregistré</option>
+                        <option v-for="d in drivers" :key="d.id" :value="d.id">{{ d.fullName }}</option>
+                      </select>
+                    </SearchableSelect>
+                  </div>
+                  <div v-if="form.driverId === MANUAL_DRIVER" class="field mt-10">
+                    <label for="private-driver-name">Nom complet du chauffeur *</label>
+                    <input
+                      id="private-driver-name"
+                      v-model.trim="form.privateDriverName"
+                      class="custom-input"
+                      maxlength="120"
+                      placeholder="Prénom et nom"
+                      required
+                    />
+                  </div>
                 </div>
               </div>
               <div class="field flex-2">
                 <label>Source (Cuve)</label>
-                <select v-model="form.tankId" :disabled="!selectedFuelType" class="custom-input highlight-tank">
-                  <option value="" disabled>Sélectionner la cuve</option>
-                  <optgroup v-for="s in filteredStations" :key="s.id" :label="s.name">
-                    <option v-for="t in s.tanks.filter(tk => tk.fuelType === selectedFuelType)" :key="t.id" :value="t.id">
-                      {{ t.fuelType }} ({{ t.currentL }}L dispo)
-                    </option>
-                  </optgroup>
-                </select>
-              </div>
-              <div class="field flex-1">
-                <label>Chauffeur</label>
-                <select v-model="form.driverId" class="custom-input" :disabled="isDriverAssigned">
-                  <option value="">-- Aucun --</option>
-                  <option v-for="d in drivers" :key="d.id" :value="d.id">{{ d.fullName }}</option>
-                </select>
+                <SearchableSelect label="Cuve">
+                  <select v-model="form.tankId" :disabled="!selectedFuelType" class="custom-input highlight-tank">
+                    <option value="" disabled>Sélectionner la cuve</option>
+                    <optgroup v-for="s in filteredStations" :key="s.id" :label="s.name">
+                      <option v-for="t in s.tanks.filter(tk => tk.fuelType === selectedFuelType)" :key="t.id" :value="t.id">
+                        {{ t.fuelType }} ({{ t.currentL }}L dispo)
+                      </option>
+                    </optgroup>
+                  </select>
+                </SearchableSelect>
               </div>
             </div>
 
@@ -154,12 +172,14 @@
               <div class="row row-spaced">
                 <div class="field flex-2">
                   <label>Véhicule</label>
-                  <select v-model="searchFilters.vehicleId" class="custom-input" @change="handleSearch">
-                    <option value="">Tous les véhicules</option>
-                    <option v-for="vehicle in vehicles" :key="vehicle.id" :value="vehicle.id">
-                      {{ vehicle.plate }} ({{ vehicle.fuelType }})
-                    </option>
-                  </select>
+                  <SearchableSelect label="Véhicule">
+                    <select v-model="searchFilters.vehicleId" class="custom-input" @change="handleSearch">
+                      <option value="">Tous les véhicules</option>
+                      <option v-for="vehicle in vehicles" :key="vehicle.id" :value="vehicle.id">
+                        {{ vehicle.plate }} · {{ vehicleDetails(vehicle) }} · {{ vehicle.fuelType || 'Sans carburant' }}
+                      </option>
+                    </select>
+                  </SearchableSelect>
                 </div>
                 
                 <div class="field flex-2">
@@ -174,12 +194,14 @@
                 
                 <div class="field flex-2">
                   <label>Station</label>
-                  <select v-model="searchFilters.stationId" class="custom-input" @change="handleSearch">
-                    <option value="">Toutes les stations</option>
-                    <option v-for="station in stations" :key="station.id" :value="station.id">
-                      {{ station.name }}
-                    </option>
-                  </select>
+                  <SearchableSelect label="Station">
+                    <select v-model="searchFilters.stationId" class="custom-input" @change="handleSearch">
+                      <option value="">Toutes les stations</option>
+                      <option v-for="station in stations" :key="station.id" :value="station.id">
+                        {{ station.name }}
+                      </option>
+                    </select>
+                  </SearchableSelect>
                 </div>
                 
                 <div class="field flex-1">
@@ -206,7 +228,7 @@
             <thead>
               <tr>
                 <th>Date & Heure</th>
-                <th>Véhicule / Chauffeur</th>
+                <th>Véhicule</th>
                 <th>Source</th>
                 <th>Volume</th>
                 <th class="text-right">Total</th>
@@ -218,7 +240,12 @@
                 <td>{{ formatDate(it.dispensedAt) }}</td>
                 <td>
                   <strong>{{ getDispenseVehicleLabel(it) }}</strong><br/>
-                  <small>{{ it.driver?.fullName || 'N/A' }}</small>
+                  <template v-if="getDispenseVehicleDetails(it)">
+                    <small>{{ getDispenseVehicleDetails(it) }}</small><br />
+                  </template>
+                  <small v-if="isPrivateDispense(it) && (it.driver?.fullName || it.privateDriverName)">
+                    Chauffeur · {{ it.driver?.fullName || it.privateDriverName }}
+                  </small>
                 </td>
                 <td>
                   <small>{{ it.station?.name || 'N/A' }}</small><br/>
@@ -293,12 +320,14 @@
             </div>
             <div class="pagination-size">
               <label>Lignes par page :</label>
-              <select v-model="itemsPerPage" @change="resetToFirstPage" class="page-size-select">
-                <option value="5">5</option>
-                <option value="10">10</option>
-                <option value="20">20</option>
-                <option value="50">50</option>
-              </select>
+              <SearchableSelect label="Lignes par page">
+                <select v-model="itemsPerPage" @change="resetToFirstPage" class="page-size-select">
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                  <option value="50">50</option>
+                </select>
+              </SearchableSelect>
             </div>
           </div>
         </div>
@@ -410,6 +439,7 @@
 import { ref, computed, onMounted, watch } from "vue";
 import { useFuelUnitPrice } from "../composables/useFuelUnitPrice";
 import api from "../services/api";
+import { vehicleDetails } from "../utils/vehicleDetails";
 
 const stations = ref([]);
 const vehicles = ref([]);
@@ -421,7 +451,6 @@ const isEditing = ref(false);
 const editingId = ref(null);
 const currentPage = ref(1);
 const itemsPerPage = ref(10);
-const vehicleSearchTerm = ref("");
 
 // États des modales
 const showDeleteModal = ref(false);
@@ -447,7 +476,8 @@ const searchFilters = ref({
   stationId: "",
 });
 
-const initialForm = { 
+const MANUAL_DRIVER = "__manual_driver__";
+const initialForm = {
   vehicleId: "", 
   driverId: "", 
   tankId: "", 
@@ -457,23 +487,29 @@ const initialForm = {
   isPrivateVehicle: false,
   privatePlate: "",
   privateMake: "",
+  privateDriverName: "",
   privateModel: "",
   privateFuelType: ""
 };
 const form = ref({ ...initialForm });
 
 // Computed properties
-const activeVehicles = computed(() => vehicles.value.filter(v => v.status === 'EN_SERVICE'));
-const filteredActiveVehicles = computed(() => {
-  const q = vehicleSearchTerm.value.trim().toLowerCase();
-  if (!q) return activeVehicles.value;
-  return activeVehicles.value.filter((v) => String(v.plate || "").toLowerCase().includes(q));
+const editedDispense = computed(() => items.value.find((item) => item.id === editingId.value));
+const activeVehicles = computed(() => {
+  const catalog = vehicles.value.filter((vehicle) => vehicle.status === "EN_SERVICE" && vehicle.fuelType);
+  const original = editedDispense.value?.vehicle;
+  if (original?.status === "EN_SERVICE" && !catalog.some((vehicle) => vehicle.id === original.id)) {
+    return [...catalog, original];
+  }
+  return catalog;
 });
-const selectedVehicle = computed(() => vehicles.value.find(v => v.id === form.value.vehicleId));
-const isDriverAssigned = computed(() => !!(selectedVehicle.value?.driverId));
-const selectedFuelType = computed(() =>
-  form.value.isPrivateVehicle ? form.value.privateFuelType || "" : selectedVehicle.value?.fuelType || ""
-);
+const selectedVehicle = computed(() => activeVehicles.value.find((vehicle) => vehicle.id === form.value.vehicleId));
+const selectedFuelType = computed(() => {
+  if (form.value.isPrivateVehicle) return form.value.privateFuelType;
+  if (selectedVehicle.value?.fuelType) return selectedVehicle.value.fuelType;
+  const original = editedDispense.value;
+  return original && form.value.vehicleId === original.vehicleId ? original.tank?.fuelType || "" : "";
+});
 const { referencePrice, effectiveUnitPrice } = useFuelUnitPrice(form, selectedFuelType, isEditing);
 
 const filteredStations = computed(() => {
@@ -607,6 +643,11 @@ const getDispenseVehicleLabel = (item) => {
   return "N/A";
 };
 
+const getDispenseVehicleDetails = (item) => {
+  if (item.vehicle) return vehicleDetails(item.vehicle);
+  return [item.privateMake, item.privateModel].filter(Boolean).join(" · ");
+};
+
 const getStationName = (stationId) => {
   const station = stations.value.find(s => s.id === stationId);
   return station ? station.name : stationId;
@@ -714,16 +755,16 @@ function clearMessages() {
 function handleVehicleChange() {
   form.value.tankId = "";
   if (selectedVehicle.value) {
-    form.value.driverId = selectedVehicle.value.driverId || "";
     form.value.odometerKm = selectedVehicle.value.odometerKm || 0;
   }
 }
 
 function handlePrivateToggle() {
   form.value.tankId = "";
+  form.value.driverId = "";
+  form.value.privateDriverName = "";
   if (form.value.isPrivateVehicle) {
     form.value.vehicleId = "";
-    form.value.driverId = "";
     form.value.odometerKm = form.value.odometerKm || 0;
   } else {
     form.value.privatePlate = "";
@@ -789,6 +830,9 @@ async function processSubmit() {
   if (form.value.isPrivateVehicle && !form.value.privateFuelType) {
     validationErrors.value.push("Type carburant du véhicule privé requis");
   }
+  if (form.value.isPrivateVehicle && form.value.driverId === MANUAL_DRIVER && !form.value.privateDriverName) {
+    validationErrors.value.push("Saisissez le nom complet du chauffeur.");
+  }
   
   if (!form.value.tankId) {
     validationErrors.value.push("Cuve source requise");
@@ -818,7 +862,6 @@ async function processSubmit() {
     // Préparer le payload
     const payload = { 
       vehicleId: form.value.isPrivateVehicle ? null : String(form.value.vehicleId),
-      driverId: form.value.driverId || null,
       tankId: String(form.value.tankId),
       stationId: tank?.stationId ? String(tank.stationId) : null,
       liters: Number(form.value.liters),
@@ -829,11 +872,14 @@ async function processSubmit() {
     };
 
     if (form.value.isPrivateVehicle) {
+      const manualDriver = form.value.driverId === MANUAL_DRIVER;
+      payload.driverId = manualDriver ? null : form.value.driverId || null;
       payload.privateVehicle = {
         plate: String(form.value.privatePlate || "").trim().toUpperCase(),
         fuelType: form.value.privateFuelType,
         make: form.value.privateMake || null,
         model: form.value.privateModel || null,
+        driverName: manualDriver ? form.value.privateDriverName : null,
       };
     }
     
@@ -969,7 +1015,7 @@ const editItem = (it) => {
   editingId.value = it.id; 
   form.value = { 
     vehicleId: it.vehicleId || "",
-    driverId: it.driverId || "",
+    driverId: isPrivateDispense(it) ? it.driverId || "" : "",
     tankId: it.tankId || "",
     liters: it.liters || 0,
     unitPrice: it.unitPrice ?? "",
@@ -977,6 +1023,7 @@ const editItem = (it) => {
     isPrivateVehicle: !it.vehicleId && !!it.privatePlate,
     privatePlate: it.privatePlate || "",
     privateMake: it.privateMake || "",
+    privateDriverName: it.privateDriverName || "",
     privateModel: it.privateModel || "",
     privateFuelType: it.privateFuelType || ""
   }; 

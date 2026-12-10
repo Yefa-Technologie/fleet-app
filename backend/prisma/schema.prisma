@@ -11,7 +11,7 @@ model User {
   id                 String              @id @default(cuid())
   name               String
   email              String?             @unique
-  phone              String?
+  phone              String?             @unique
   licenseNo          String?             @unique
   password           String
   isActive           Boolean             @default(true)
@@ -67,6 +67,7 @@ model MobileDevice {
   accessId   String
   secretHash String       @unique
   biometricHash String?  @unique
+  webPasswordVersion String?
   createdAt  DateTime     @default(now())
   access     MobileAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
 
@@ -123,11 +124,12 @@ model Vehicle {
   plate             String              @unique
   make              String?
   model             String?
-  fuelType          FuelType
+  fuelType          FuelType?
   category          VehicleCategory?
   consumptionNormL100km Float?
   odometerKm        Int                 @default(0)
   status            VehicleStatus       @default(EN_SERVICE)
+  statusReason      String?
   createdAt         DateTime            @default(now())
   updatedAt         DateTime            @updatedAt
   chassisNumber     String              @unique
@@ -234,6 +236,7 @@ model FuelDispense {
   vehicleId   String?
   privatePlate String?
   privateMake String?
+  privateDriverName String?
   privateModel String?
   privateFuelType FuelType?
   driverId    String?
@@ -312,6 +315,7 @@ model Inspection {
 enum VehicleStatus {
   EN_SERVICE
   EN_REPARATION
+  IMMOBILISE
   HORS_SERVICE
 }
 
@@ -322,6 +326,10 @@ enum VehicleCategory {
   PETIT_CAMION
   POIDS_LOURD
   GROS_PORTEUR
+  TRACTEUR_ROUTIER
+  REMORQUE
+  SEMI_REMORQUE
+  AUTRE
 }
 
 enum InsurancesType {

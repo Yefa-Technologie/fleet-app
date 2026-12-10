@@ -158,19 +158,23 @@
           </div>
           <div v-if="canViewStationReports" class="filter-item">
             <label>Station</label>
-            <select v-model="selectedStationId" class="filter-input" :disabled="isStationManager">
-              <option v-if="!isStationManager" value="">Toutes les stations</option>
-              <option v-for="s in availableStationsForRole" :key="s.id" :value="s.id">{{ s.name }}</option>
-            </select>
+            <SearchableSelect label="Station">
+              <select v-model="selectedStationId" class="filter-input" :disabled="isStationManager">
+                <option v-if="!isStationManager" value="">Toutes les stations</option>
+                <option v-for="s in availableStationsForRole" :key="s.id" :value="s.id">{{ s.name }}</option>
+              </select>
+            </SearchableSelect>
           </div>
           <div v-if="canViewVehicleReports || canViewConsumptionReports || canViewVisitsInsuranceReports || canViewMaintenanceReports" class="filter-item">
             <label>Véhicule</label>
-            <select v-model="selectedVehicleId" class="filter-input">
-              <option value="">Tous les véhicules</option>
-              <option v-for="v in inServiceVehicles" :key="v.id" :value="v.id">
-                {{ v.plate }} {{ v.model ? `- ${v.model}` : '' }}
-              </option>
-            </select>
+            <SearchableSelect label="Véhicule">
+              <select v-model="selectedVehicleId" class="filter-input">
+                <option value="">Tous les véhicules</option>
+                <option v-for="v in inServiceVehicles" :key="v.id" :value="v.id">
+                  {{ v.plate }} {{ v.model ? `- ${v.model}` : '' }}
+                </option>
+              </select>
+            </SearchableSelect>
           </div>
         </div>
       </div>

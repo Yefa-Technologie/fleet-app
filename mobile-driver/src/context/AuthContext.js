@@ -148,6 +148,7 @@ export const AuthProvider = ({ children }) => {
             ...current.accounts,
             [apiUrl]: {
               id: nextUser.id, name: nextUser.name, profile: normalizeMobileUser(nextUser),
+              webLogin: response.data.webLogin ?? (current.accounts?.[apiUrl]?.id === nextUser.id && current.accounts[apiUrl].webLogin),
               biometric: !response.data.deviceSecret && current.accounts?.[apiUrl]?.id === nextUser.id && Boolean(current.accounts[apiUrl].biometric),
             },
           },
@@ -166,15 +167,20 @@ export const AuthProvider = ({ children }) => {
     const apiUrl = getServerApiUrl(origin.server);
     const known = origin.accounts?.[apiUrl];
     const digits = number == null ? "" : normalizePhone(number);
-    const phone = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
+    const phone = number == null ? known?.profile?.phone : /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
     const licenseNo = number?.trim().toUpperCase();
     const identifier = pairingCode ? {} : number == null ? { accountId: known?.id } : useLicense ? { licenseNo } : { phone };
     const deviceKey = number == null ? "account:" + known?.id : useLicense ? "license:" + licenseNo : phone;
     const credential = pairingCode || await getDeviceCredential(apiUrl, deviceKey);
-    if (!credential) throw new Error("Le code d’association est requis pour cet appareil.");
+    const webLogin = !pairingCode && !useLicense && phone && (number == null ? known?.webLogin : !credential);
+    if (!credential && !webLogin) throw new Error("Le code d’association est requis pour un compte chauffeur.");
     if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
     let response;
-    try { response = await authApi.login(identifier, password, credential, Boolean(pairingCode)); }
+    try {
+      response = webLogin
+        ? await authApi.loginWithWebAccount(phone, password, credential || undefined)
+        : await authApi.login(identifier, password, credential, Boolean(pairingCode));
+    }
     catch (error) {
       if (isNetworkError(error)) throw new Error("Connexion indisponible. Utilisez l’empreinte activée pour consulter les données mémorisées.");
       throw error;

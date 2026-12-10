@@ -24,9 +24,18 @@ const dispenseCreateSchema = z.object({
       fuelType: z.enum(["DIESEL", "SUPER", "LUBRIFIANT", "HUILE"]),
       make: z.string().optional().nullable(),
       model: z.string().optional().nullable(),
+      driverName: z.string().trim().min(1, "Saisissez le nom du chauffeur.").max(120).optional().nullable(),
     })
     .optional()
     .nullable(),
+}).superRefine((data, context) => {
+  if (data.privateVehicle?.driverName && (data.vehicleId || data.driverId)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["privateVehicle", "driverName"],
+      message: "Le nom saisi est réservé à un ravitaillement privé sans chauffeur sélectionné.",
+    });
+  }
 });
 
 const parseCreateDispense = (body) => {
@@ -49,7 +58,7 @@ router.get("/vehicles-catalog", auth(), async (req, res, next) => {
     const id = typeof req.query.id === "string" ? req.query.id.trim() : "";
     const exact = req.query.exact === "true";
     const normalizePlate = value => value.toUpperCase().replace(/[\s-]/g, "");
-    const where = { status: "EN_SERVICE", ...(id && { id }) };
+    const where = { status: "EN_SERVICE", fuelType: { not: null }, ...(id && { id }) };
 
     if (q && !exact && !id) {
       where.plate = { contains: q, mode: "insensitive" };
@@ -67,6 +76,7 @@ router.get("/vehicles-catalog", auth(), async (req, res, next) => {
         plate: true,
         make: true,
         model: true,
+        category: true,
         fuelType: true,
         odometerKm: true,
         status: true,
@@ -140,6 +150,9 @@ router.post("/", authPermission("dispenses.write"), async (req, res, next) => {
         if (vehicle.status !== "EN_SERVICE") {
           throw Object.assign(new Error("Opération impossible : ce véhicule n'est pas en service."), { status: 400 });
         }
+        if (!vehicle.fuelType) {
+          throw Object.assign(new Error("Ce véhicule est enregistré sans carburant."), { status: 400 });
+        }
         // 2. Bloquer si le kilométrage saisi est inférieur au kilométrage actuel
         if (data.odometerKm < vehicle.odometerKm) {
           throw Object.assign(new Error(`Index incohérent : le compteur doit être ≥ ${vehicle.odometerKm} km.`), { status: 400 });
@@ -150,8 +163,11 @@ router.post("/", authPermission("dispenses.write"), async (req, res, next) => {
 
       // 3. Vérifier le stock de la cuve
       const tank = await tx.tank.findUnique({ where: { id: data.tankId }});
-      if (!tank) {
-        throw Object.assign(new Error("Cuve introuvable."), { status: 400 });
+      if (!tank || tank.stationId !== data.stationId) {
+        throw Object.assign(new Error("Cette cuve n’appartient pas à la station sélectionnée."), { status: 400 });
+      }
+      if (isPrivateFlow && tank.fuelType !== data.privateVehicle.fuelType) {
+        throw Object.assign(new Error("Le carburant du véhicule privé ne correspond pas à la cuve."), { status: 400 });
       }
       if (tank.currentL < data.liters) {
         throw Object.assign(new Error("Stock insuffisant dans la cuve"), { status: 400 });
@@ -165,6 +181,7 @@ router.post("/", authPermission("dispenses.write"), async (req, res, next) => {
           vehicleId: isPrivateFlow ? null : data.vehicleId,
           privatePlate: isPrivateFlow ? String(data.privateVehicle.plate || "").trim().toUpperCase() : null,
           privateMake: isPrivateFlow ? data.privateVehicle.make || null : null,
+          privateDriverName: isPrivateFlow ? data.privateVehicle.driverName || null : null,
           privateModel: isPrivateFlow ? data.privateVehicle.model || null : null,
           privateFuelType: isPrivateFlow ? data.privateVehicle.fuelType : null,
           driverId: data.driverId || null,
@@ -177,7 +194,13 @@ router.post("/", authPermission("dispenses.write"), async (req, res, next) => {
       });
 
       // 5. Mises à jour
-      await tx.tank.update({ where: { id: tank.id }, data: { currentL: { decrement: data.liters } } });
+      const stock = await tx.tank.updateMany({
+        where: { id: tank.id, currentL: { gte: data.liters } },
+        data: { currentL: { decrement: data.liters } },
+      });
+      if (!stock.count) {
+        throw Object.assign(new Error("Stock insuffisant dans la cuve"), { status: 400 });
+      }
       if (!isPrivateFlow && vehicle) {
         await tx.vehicle.update({
           where: { id: data.vehicleId },
@@ -232,6 +255,9 @@ router.put("/:id", authPermission("dispenses.write"), async (req, res, next) => 
       
       if (!vehicle || vehicle.status !== "EN_SERVICE") {
         throw Object.assign(new Error("Opération impossible : ce véhicule n'est pas en service."), { status: 400 });
+      }
+      if (!vehicle.fuelType && vehicle.id !== existingDispense.vehicleId) {
+        throw Object.assign(new Error("Ce véhicule est enregistré sans carburant."), { status: 400 });
       }
 
       // 2. Vérifier le kilométrage

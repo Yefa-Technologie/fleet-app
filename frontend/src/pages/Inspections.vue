@@ -20,28 +20,20 @@
             <div class="row">
               <!-- Véhicule avec recherche -->
               <div class="field flex-2">
-                <label>Véhicule <span class="required">*</span></label>
-                <div class="search-select-container">
-                  <input 
-                    type="text" 
-                    v-model="vehicleSearch" 
-                    placeholder="Rechercher par plaque..." 
-                    class="custom-input search-input"
-                    @focus="vehicleSearch = ''"
-                  />
-                  <select v-model="form.vehicleId" class="custom-input select-with-search" required>
+                <label for="inspection-vehicle">Véhicule <span class="required">*</span></label>
+                <SearchableSelect label="Véhicule">
+                  <select v-model="form.vehicleId" id="inspection-vehicle" class="custom-input" required>
                     <option value="" disabled>Sélectionner un véhicule...</option>
                     <option 
-                      v-for="v in filteredVehicles" 
+                      v-for="v in selectableVehicles"
                       :key="v.id" 
                       :value="v.id" 
-                      :disabled="isVehicleInRepair(v)"
+                      :disabled="!isVehicleInService(v)"
                     >
-                      {{ v.plate }} - {{ v.model || 'N/A' }}{{ isVehicleInRepair(v) ? ' (EN RÉPARATION)' : '' }}
+                      {{ v.plate }} - {{ v.model || 'N/A' }}{{ isVehicleInRepair(v) ? ' (EN ENTRETIEN)' : '' }}{{ v.status === 'IMMOBILISE' ? ' (IMMOBILISÉ)' : '' }}
                     </option>
-                    <option v-if="filteredVehicles.length === 0" disabled>Aucun véhicule trouvé</option>
                   </select>
-                </div>
+                </SearchableSelect>
               </div>
 
               <!-- Date prévue -->
@@ -104,11 +96,13 @@
               <!-- Résultat -->
               <div class="field flex-1">
                 <label>Résultat Final <span class="required">*</span></label>
-                <select v-model="resultForm.result" class="custom-input border-success" required>
-                  <option value="" disabled>Sélectionner...</option>
-                  <option value="SUCCES">SUCCÈS (Validé)</option>
-                  <option value="ECHEC">ÉCHEC (Contre-visite)</option>
-                </select>
+                <SearchableSelect label="Résultat final">
+                  <select v-model="resultForm.result" class="custom-input border-success" required>
+                    <option value="" disabled>Sélectionner...</option>
+                    <option value="SUCCES">SUCCÈS (Validé)</option>
+                    <option value="ECHEC">ÉCHEC (Contre-visite)</option>
+                  </select>
+                </SearchableSelect>
               </div>
 
               <!-- Date effective -->
@@ -221,7 +215,7 @@
                 <td>
                   <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                     <strong>{{ getVehiclePlate(item.vehicleId) }}</strong>
-                    <span v-if="isVehicleInRepairById(item.vehicleId)" class="vehicle-repair-note">EN RÉPARATION</span>
+                    <span v-if="isVehicleInRepairById(item.vehicleId)" class="vehicle-repair-note">EN ENTRETIEN</span>
                     <button 
                       v-if="!selectedVehicleForHistory" 
                       @click="viewVehicleHistory(item.vehicleId)" 
@@ -349,7 +343,6 @@ const selectedVehicleForHistory = ref(null);
 const vehicleHistory = ref([]);
 
 // Recherches
-const vehicleSearch = ref("");
 const visitSearch = ref("");
 
 // Dates
@@ -427,19 +420,6 @@ const isVehicleInRepairById = (id) => isVehicleInRepair(getVehicleById(id));
 const selectableVehicles = computed(() => 
   vehicles.value.filter(v => !isVehicleOutOfService(v))
 );
-
-// Véhicules filtrés par recherche
-const filteredVehicles = computed(() => {
-  if (!vehicleSearch.value.trim()) {
-    return selectableVehicles.value;
-  }
-  
-  const search = vehicleSearch.value.toLowerCase().trim();
-  return selectableVehicles.value.filter(v => 
-    v.plate.toLowerCase().includes(search) || 
-    (v.model && v.model.toLowerCase().includes(search))
-  );
-});
 
 // ==================== VISITES ====================
 const getEffectiveNextVisitDate = (visit) => {
@@ -814,7 +794,6 @@ function resetForm() {
   editingId.value = null;
   form.value = { ...initialForm };
   uiDate.value = new Date().toISOString().split('T')[0];
-  vehicleSearch.value = "";
 }
 
 function cancelEdit() {
@@ -958,35 +937,6 @@ onMounted(load);
 
 .border-success { 
   border: 2px solid #27ae60 !important; 
-}
-
-/* ==================== SÉLECTEUR AVEC RECHERCHE ==================== */
-.search-select-container {
-  position: relative;
-  width: 100%;
-}
-
-.search-input {
-  width: 100%;
-  margin-bottom: 5px;
-  background: white;
-}
-
-.select-with-search {
-  width: 100%;
-  max-height: 150px;
-  overflow-y: auto;
-}
-
-.select-with-search option {
-  padding: 8px;
-  border-bottom: 1px solid #f0f0f0;
-}
-
-.select-with-search option:disabled {
-  color: #999;
-  font-style: italic;
-  background: #f5f5f5;
 }
 
 /* ==================== BOUTONS ==================== */

@@ -134,8 +134,9 @@ const StationHistoryScreen = () => {
         ) : (
           dispenses.map((d, idx) => {
             const amount = Number(d.liters || 0) * Number(d.unitPrice || 0);
-            const plate = d.vehicle?.plate || d.privatePlate || "Privé";
-            const model = [d.vehicle?.make, d.vehicle?.model].filter(Boolean).join(" ");
+            const plate = d.vehicle?.plate || (d.privatePlate ? `${d.privatePlate} · Privé` : "—");
+            const model = [d.vehicle?.make || d.privateMake, d.vehicle?.model || d.privateModel].filter(Boolean).join(" ");
+            const driverName = d.driver?.fullName || d.privateDriverName;
             return (
               <View key={d.id} style={[styles.dispRow, idx === 0 && styles.dispRowFirst]}>
                 {/* Heure */}
@@ -164,10 +165,10 @@ const StationHistoryScreen = () => {
                       </>
                     )}
                   </View>
-                  {d.driver?.fullName && (
+                  {driverName && (
                     <View style={styles.dispMeta}>
                       <Ionicons name="person-outline" size={11} color="#64748b" />
-                      <Text style={styles.dispMetaText}>{d.driver.fullName}</Text>
+                      <Text style={styles.dispMetaText}>{driverName}</Text>
                     </View>
                   )}
                 </View>

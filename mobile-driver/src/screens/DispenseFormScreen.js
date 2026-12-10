@@ -51,20 +51,23 @@ const fieldS = StyleSheet.create({
 
 // ─── Écran principal ──────────────────────────────────────────────────────────
 const DispenseFormScreen = ({ route, navigation }) => {
-  const { vehicle, context } = route.params || {};
+  const { vehicle, context, isPrivate = false } = route.params || {};
   const { user } = useAuth();
   const offline = useSyncExternalStore(subscribeOffline, isOffline);
 
   const allTanks = context?.station?.tanks || [];
   const stationId = context?.station?.id || "";
 
-  // Filtrer les cuves par type de carburant du véhicule
-  const compatibleTanks = vehicle?.fuelType
-    ? allTanks.filter((t) => t.fuelType === vehicle.fuelType)
-    : allTanks;
-  const tanks = compatibleTanks; // cuves compatibles uniquement
+  const [privatePlate, setPrivatePlate] = useState("");
+  const [privateMake, setPrivateMake] = useState("");
+  const [privateModel, setPrivateModel] = useState("");
+  const [privateDriver, setPrivateDriver] = useState("");
+  const [privateFuel, setPrivateFuel] = useState("");
+  const fuelType = isPrivate ? privateFuel : vehicle?.fuelType;
+  const tanks = allTanks.filter((tank) => tank.fuelType === fuelType);
+  const availableFuels = Object.keys(FUEL_LABELS).filter((fuel) => allTanks.some((tank) => tank.fuelType === fuel));
 
-  const [tankId, setTankId] = useState(compatibleTanks[0]?.id || "");
+  const [tankId, setTankId] = useState(tanks[0]?.id || "");
   const [liters, setLiters] = useState("");
   const [odometerKm, setOdometerKm] = useState(
     vehicle?.odometerKm ? String(vehicle.odometerKm) : ""
@@ -87,6 +90,14 @@ const DispenseFormScreen = ({ route, navigation }) => {
   }, []);
 
   const validate = () => {
+    if (!stationId || (!isPrivate && !vehicle?.id)) {
+      Alert.alert("Ravitaillement impossible", "Vérifiez la station et le véhicule sélectionnés.");
+      return false;
+    }
+    if (isPrivate && (privatePlate.trim().length < 3 || !privateFuel)) {
+      Alert.alert("Véhicule privé", "Saisissez le matricule et sélectionnez le carburant.");
+      return false;
+    }
     if (effectiveUnitPrice !== null && (!Number.isFinite(effectiveUnitPrice) || effectiveUnitPrice < 0)) {
       Alert.alert("Prix invalide", "Le prix par litre doit être positif ou nul.");
       return false;
@@ -94,27 +105,29 @@ const DispenseFormScreen = ({ route, navigation }) => {
     if (tanks.length === 0) {
       Alert.alert(
         "Ravitaillement impossible",
-        `Aucune cuve ${FUEL_LABELS[vehicle?.fuelType] || ""} disponible à cette station.`
+        `Aucune cuve ${FUEL_LABELS[fuelType] || ""} disponible à cette station.`
       );
       return false;
     }
-    const litersNum = parseInt(liters, 10);
-    if (!liters || isNaN(litersNum) || litersNum <= 0) {
-      Alert.alert("Erreur", "Veuillez entrer un nombre de litres valide.");
+    const litersNum = Number(liters.trim());
+    if (!Number.isSafeInteger(litersNum) || litersNum <= 0) {
+      Alert.alert("Erreur", "Veuillez entrer un nombre entier de litres supérieur à zéro.");
       return false;
     }
-    if (!odometerKm || isNaN(parseInt(odometerKm, 10))) {
-      Alert.alert("Erreur", "Le kilométrage est obligatoire pour les véhicules de la flotte.");
+    const hasMileage = Boolean(odometerKm.trim());
+    const mileage = Number(odometerKm.trim());
+    if ((!isPrivate && !hasMileage) || (hasMileage && (!Number.isSafeInteger(mileage) || mileage < 0))) {
+      Alert.alert("Kilométrage invalide", "Saisissez un kilométrage entier, égal ou supérieur à zéro.");
       return false;
     }
-    if (parseInt(odometerKm, 10) < (vehicle?.odometerKm || 0)) {
+    if (!isPrivate && mileage < (vehicle?.odometerKm || 0)) {
       Alert.alert(
         "Kilométrage invalide",
         `Le kilométrage saisi (${odometerKm} km) est inférieur au kilométrage actuel du véhicule (${vehicle?.odometerKm} km).`
       );
       return false;
     }
-    if (!tankId) {
+    if (!selectedTank) {
       Alert.alert("Erreur", "Sélectionnez une cuve.");
       return false;
     }
@@ -129,22 +142,30 @@ const DispenseFormScreen = ({ route, navigation }) => {
   };
 
   const handleSubmit = async () => {
-    if (offline || !validate()) return;
+    if (offline || submitting || !validate()) return;
     setSubmitting(true);
     try {
       await stationApi.createDispense({
         stationId,
         tankId,
-        vehicleId: vehicle.id,
-        liters: parseInt(liters, 10),
-        odometerKm: parseInt(odometerKm, 10),
+        ...(isPrivate ? {
+          privateVehicle: {
+            plate: privatePlate.trim().toUpperCase(),
+            make: privateMake.trim() || null,
+            model: privateModel.trim() || null,
+            fuelType: privateFuel,
+            driverName: privateDriver.trim() || null,
+          },
+        } : { vehicleId: vehicle.id }),
+        liters: Number(liters.trim()),
+        odometerKm: odometerKm.trim() ? Number(odometerKm.trim()) : null,
         unitPrice: effectiveUnitPrice,
         notes: notes.trim() || null,
       });
 
       Alert.alert(
         "Ravitaillement enregistré",
-        `${liters} L ont été enregistrés pour le véhicule ${vehicle.plate}.`,
+        `${liters} L ont été enregistrés pour le véhicule ${isPrivate ? privatePlate.trim().toUpperCase() : vehicle.plate}.`,
         [{ text: "OK", onPress: () => navigation.goBack() }]
       );
     } catch (e) {
@@ -176,7 +197,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
           </TouchableOpacity>
           <View style={styles.headerCenter}>
             <Text style={styles.headerLabel}>RAVITAILLEMENT</Text>
-            <Text style={styles.headerPlate}>{vehicle?.plate || "-"}</Text>
+            <Text style={styles.headerPlate}>{isPrivate ? "Véhicule privé" : vehicle?.plate || "-"}</Text>
             {user && <Text style={styles.headerAccount} numberOfLines={1}>{getAccountName(user)} · {getAccountRoleLabel(user.role)}</Text>}
           </View>
           <View style={styles.backBtn} />
@@ -188,7 +209,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
           showsVerticalScrollIndicator={false}
         >
           {/* ── Infos véhicule ─────────────────────────────────────── */}
-          <View style={styles.vehicleCard}>
+          {!isPrivate && <View style={styles.vehicleCard}>
             <View style={styles.vehicleIconBox}>
               <Ionicons name="car-sport" size={24} color="#1d4ed8" />
             </View>
@@ -205,24 +226,65 @@ const DispenseFormScreen = ({ route, navigation }) => {
                   : "Kilométrage inconnu"}
               </Text>
             </View>
-          </View>
+          </View>}
 
           {/* ── Formulaire ─────────────────────────────────────────── */}
           <View style={styles.form}>
+            {isPrivate && <>
+              <Field label="Matricule" icon="car-outline" required>
+                <View style={styles.inputWrap}>
+                  <TextInput style={styles.input} accessibilityLabel="Matricule" autoCapitalize="characters"
+                    value={privatePlate} onChangeText={setPrivatePlate} placeholder="Ex. AB-123-CD" />
+                </View>
+              </Field>
+              <Field label="Marque (facultative)" icon="car-outline">
+                <View style={styles.inputWrap}>
+                  <TextInput style={styles.input} accessibilityLabel="Marque" value={privateMake} onChangeText={setPrivateMake} />
+                </View>
+              </Field>
+              <Field label="Modèle (facultatif)" icon="car-outline">
+                <View style={styles.inputWrap}>
+                  <TextInput style={styles.input} accessibilityLabel="Modèle" value={privateModel} onChangeText={setPrivateModel} />
+                </View>
+              </Field>
+              <Field label="Nom du chauffeur (facultatif)" icon="person-outline">
+                <View style={styles.inputWrap}>
+                  <TextInput style={styles.input} accessibilityLabel="Nom du chauffeur" autoCapitalize="words"
+                    maxLength={120} value={privateDriver} onChangeText={setPrivateDriver} placeholder="Prénom et nom" />
+                </View>
+              </Field>
+              <Field label="Carburant" icon="water-outline" required>
+                <View style={styles.tanksGrid}>
+                  {availableFuels.map((fuel) => (
+                    <TouchableOpacity key={fuel} accessibilityRole="button" accessibilityState={{ selected: privateFuel === fuel }}
+                      style={[styles.tankOption, privateFuel === fuel && styles.tankOptionSelected]}
+                      onPress={() => {
+                        if (fuel === privateFuel) return;
+                        setPrivateFuel(fuel);
+                        setTankId(allTanks.find((tank) => tank.fuelType === fuel)?.id || "");
+                        setUnitPrice("");
+                      }}>
+                      <Text style={[styles.tankOptionName, privateFuel === fuel && styles.tankOptionNameSelected]}>{FUEL_LABELS[fuel]}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {!availableFuels.length && <Text style={styles.noTanksText}>Aucune cuve disponible à cette station.</Text>}
+                </View>
+              </Field>
+            </>}
 
             {/* Sélection de la cuve - filtrée par type de carburant du véhicule */}
-            <Field
-              label={`Cuve - ${FUEL_LABELS[vehicle?.fuelType] || vehicle?.fuelType || "Carburant"}`}
+            {(!isPrivate || privateFuel) && <Field
+              label={`Cuve - ${FUEL_LABELS[fuelType] || fuelType || "Carburant"}`}
               icon="flask-outline"
               iconColor="#0891b2"
               required
             >
               {/* Badge type carburant du véhicule */}
-              {vehicle?.fuelType && (
+              {fuelType && (
                 <View style={styles.fuelLockBadge}>
                   <Ionicons name="lock-closed" size={12} color="#0891b2" />
                   <Text style={styles.fuelLockText}>
-                    Seules les cuves {FUEL_LABELS[vehicle.fuelType] || vehicle.fuelType} sont disponibles
+                    Seules les cuves {FUEL_LABELS[fuelType] || fuelType} sont disponibles
                   </Text>
                 </View>
               )}
@@ -257,12 +319,12 @@ const DispenseFormScreen = ({ route, navigation }) => {
                   <View style={styles.noTanksBox}>
                     <Ionicons name="warning-outline" size={20} color="#dc2626" />
                     <Text style={styles.noTanksText}>
-                      Aucune cuve {FUEL_LABELS[vehicle?.fuelType] || ""} disponible à cette station
+                      Aucune cuve {FUEL_LABELS[fuelType] || ""} disponible à cette station
                     </Text>
                   </View>
                 )}
               </View>
-            </Field>
+            </Field>}
 
             {/* Quantité */}
             <Field label="Quantité dispensée (litres)" icon="water-outline" iconColor="#1d4ed8" required>
@@ -286,7 +348,7 @@ const DispenseFormScreen = ({ route, navigation }) => {
             </Field>
 
             {/* Kilométrage */}
-            <Field label="Kilométrage actuel" icon="speedometer-outline" iconColor="#7c3aed" required>
+            <Field label={isPrivate ? "Kilométrage (facultatif)" : "Kilométrage actuel"} icon="speedometer-outline" iconColor="#7c3aed" required={!isPrivate}>
               <View style={styles.inputWrap}>
                 <TextInput
                   style={styles.input}

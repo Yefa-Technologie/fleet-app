@@ -59,8 +59,8 @@ const StationHomeScreen = ({ navigation }) => {
   }, []);
 
   useEffect(() => {
-    loadContext();
-  }, [refreshTick]);
+    if (isFocused) loadContext();
+  }, [isFocused, loadContext, refreshTick]);
 
 
   const lookupPending = useRef(false);
@@ -204,6 +204,17 @@ const StationHomeScreen = ({ navigation }) => {
             </Text>
           </TouchableOpacity>
         </View>
+
+        <TouchableOpacity
+          style={styles.privateAction}
+          disabled={!context?.station}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: !context?.station }}
+          onPress={() => navigation.navigate("DispenseForm", { isPrivate: true, context })}
+        >
+          <Ionicons name="car-outline" size={18} color="#1e40af" />
+          <Text style={styles.modeBtnText}>Ravitailler un véhicule privé</Text>
+        </TouchableOpacity>
 
         {/* Zone principale */}
         <View style={styles.main}>
@@ -381,6 +392,7 @@ const styles = StyleSheet.create({
   modeBtnActive: { backgroundColor: "#1d4ed8" },
   modeBtnText: { color: "#3730a3", fontWeight: "700", fontSize: 13 },
   modeBtnTextActive: { color: "#ffffff" },
+  privateAction: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 10, marginHorizontal: 12, marginBottom: 8, borderRadius: 10, backgroundColor: "#dbeafe" },
 
   // Zone principale
   main: { flex: 1 },

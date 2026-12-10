@@ -46,18 +46,19 @@
               Véhicule <span class="required">*</span>
             </label>
             <div class="select-wrapper">
-              <select v-model="form.vehicleId" :class="{ error: submitted && !form.vehicleId }" @change="onVehicleChange">
-                <option value="" disabled>Sélectionner un véhicule</option>
-                <option
-                  v-for="v in selectableVehicles"
-                  :key="v.id"
-                  :value="v.id"
-                  :disabled="isVehicleInRepair(v)"
-                >
-                  {{ v.plate }} - {{ v.model || 'N/A' }}{{ isVehicleInRepair(v) ? ' (EN RÉPARATION)' : '' }}
-                </option>
-              </select>
-              <span class="select-arrow">▼</span>
+              <SearchableSelect label="Véhicule">
+                <select v-model="form.vehicleId" :class="{ error: submitted && !form.vehicleId }" @change="onVehicleChange">
+                  <option value="" disabled>Sélectionner un véhicule</option>
+                  <option
+                    v-for="v in selectableVehicles"
+                    :key="v.id"
+                    :value="v.id"
+                    :disabled="isVehicleInRepair(v)"
+                  >
+                    {{ v.plate }} - {{ v.model || 'N/A' }}{{ isVehicleInRepair(v) ? ' (EN RÉPARATION)' : '' }}
+                  </option>
+                </select>
+              </SearchableSelect>
             </div>
             <div v-if="form.vehicleId" class="field-hint" :class="hasActiveInsurance(form.vehicleId) ? 'warning' : 'success'">
               <span class="hint-icon">{{ hasActiveInsurance(form.vehicleId) ? '⚠️' : '✅' }}</span>
@@ -74,12 +75,13 @@
               Assureur <span class="required">*</span>
             </label>
             <div class="select-wrapper">
-              <select v-model="form.insurerId" :class="{ error: submitted && !form.insurerId }" @change="handleInsurerChange">
-                <option value="" disabled>Sélectionner un assureur</option>
-                <option v-for="ins in insurers" :key="ins.id" :value="ins.id">{{ ins.name }}</option>
-                <option value="NEW" class="add-option">+ Ajouter un assureur</option>
-              </select>
-              <span class="select-arrow">▼</span>
+              <SearchableSelect label="Assureur">
+                <select v-model="form.insurerId" :class="{ error: submitted && !form.insurerId }" @change="handleInsurerChange">
+                  <option value="" disabled>Sélectionner un assureur</option>
+                  <option v-for="ins in insurers" :key="ins.id" :value="ins.id">{{ ins.name }}</option>
+                  <option value="NEW" class="add-option">+ Ajouter un assureur</option>
+                </select>
+              </SearchableSelect>
             </div>
           </div>
         </div>
@@ -106,13 +108,14 @@
               Type de couverture <span class="required">*</span>
             </label>
             <div class="select-wrapper">
-              <select v-model="form.insurancesType">
-                <option value="TIERS">🔹 Tiers Simple</option>
-                <option value="INTERMEDIAIRE">🔸 Intermédiaire</option>
-                <option value="TOUS_RISQUES">🌟 Tous Risques</option>
-                <option value="RC">⚖️ Responsabilité Civile</option>
-              </select>
-              <span class="select-arrow">▼</span>
+              <SearchableSelect label="Type d’assurance">
+                <select v-model="form.insurancesType">
+                  <option value="TIERS">🔹 Tiers Simple</option>
+                  <option value="INTERMEDIAIRE">🔸 Intermédiaire</option>
+                  <option value="TOUS_RISQUES">🌟 Tous Risques</option>
+                  <option value="RC">⚖️ Responsabilité Civile</option>
+                </select>
+              </SearchableSelect>
             </div>
           </div>
 
@@ -144,11 +147,12 @@
             <div class="duration-group">
               <input v-model.number="form.durationValue" type="number" min="1" @input="calculateEndDate" class="enhanced-input" />
               <div class="select-wrapper small">
-                <select v-model="form.durationUnit" @change="calculateEndDate">
-                  <option value="months">Mois</option>
-                  <option value="years">Années</option>
-                </select>
-                <span class="select-arrow">▼</span>
+                <SearchableSelect label="Unité de durée">
+                  <select v-model="form.durationUnit" @change="calculateEndDate">
+                    <option value="months">Mois</option>
+                    <option value="years">Années</option>
+                  </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>
@@ -236,12 +240,14 @@
         </div>
         <div class="filter-group">
           <span class="filter-icon">⚡</span>
-          <select v-model="statusFilter" class="filter-select">
-            <option value="ALL">Tous les statuts</option>
-            <option value="ACTIVE">✅ Actives</option>
-            <option value="EXPIRING">⚠️ À renouveler</option>
-            <option value="EXPIRED">❌ Expirées</option>
-          </select>
+          <SearchableSelect label="Statut" class="status-search-select">
+            <select v-model="statusFilter" class="filter-select">
+              <option value="ALL">Tous les statuts</option>
+              <option value="ACTIVE">✅ Actives</option>
+              <option value="EXPIRING">⚠️ À renouveler</option>
+              <option value="EXPIRED">❌ Expirées</option>
+            </select>
+          </SearchableSelect>
         </div>
       </div>
 
@@ -1276,7 +1282,6 @@ watch(() => form.durationUnit, calculateEndDate);
   border-radius: var(--border-radius-md);
   font-size: 15px;
   width: 100%;
-  appearance: none;
   background: white;
   cursor: pointer;
   transition: var(--transition);
@@ -1297,22 +1302,6 @@ watch(() => form.durationUnit, calculateEndDate);
 .select-wrapper select.error {
   border-color: var(--danger);
   background: #fff5f5;
-}
-
-.select-arrow {
-  position: absolute;
-  right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--gray);
-  pointer-events: none;
-  font-size: 12px;
-  transition: transform 0.2s ease, color 0.2s ease;
-}
-
-.select-wrapper:hover .select-arrow {
-  color: var(--primary);
-  transform: translateY(-50%) scale(1.1);
 }
 
 .select-wrapper.small select {
@@ -1448,8 +1437,12 @@ watch(() => form.durationUnit, calculateEndDate);
   color: var(--gray);
   font-size: 16px;
   z-index: 1;
+  pointer-events: none;
   transition: color 0.2s ease;
 }
+
+.status-search-select { width: 100%; }
+.status-search-select :deep(.searchable-select__trigger) { padding-left: 44px; }
 
 .filter-input,
 .filter-select {

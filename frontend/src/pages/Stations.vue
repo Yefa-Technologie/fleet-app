@@ -53,10 +53,12 @@
           <div class="form-row">
             <div class="field">
               <label>Station</label>
-              <select v-model="tankForm.stationId" class="custom-input">
-                <option value="" disabled>Choisir une station</option>
-                <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
-              </select>
+              <SearchableSelect label="Station">
+                <select v-model="tankForm.stationId" class="custom-input">
+                  <option value="" disabled>Choisir une station</option>
+                  <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
+                </select>
+              </SearchableSelect>
             </div>
             <div class="field">
               <label>Nom Cuve</label>
@@ -66,12 +68,14 @@
           <div class="form-row">
             <div class="field">
               <label>Carburant</label>
-              <select v-model="tankForm.fuelType" class="custom-input">
-                <option value="DIESEL">DIESEL</option>
-                <option value="SUPER">SUPER</option>
-                <option value="LUBRIFIANT">LUBRIFIANT</option>
-                <option value="HUILE">HUILE</option>
-              </select>
+              <SearchableSelect label="Carburant">
+                <select v-model="tankForm.fuelType" class="custom-input">
+                  <option value="DIESEL">DIESEL</option>
+                  <option value="SUPER">SUPER</option>
+                  <option value="LUBRIFIANT">LUBRIFIANT</option>
+                  <option value="HUILE">HUILE</option>
+                </select>
+              </SearchableSelect>
             </div>
             <div class="field">
               <label>Capacité (L)</label>
@@ -122,12 +126,14 @@
               <template v-if="editingId === t.id">
                 <td><input v-model="editForm.name" class="input-table" /></td>
                 <td>
-                  <select v-model="editForm.fuelType" class="input-table">
-                    <option value="DIESEL">DIESEL</option>
-                    <option value="SUPER">SUPER</option>
-                    <option value="LUBRIFIANT">LUBRIFIANT</option>
-                    <option value="HUILE">HUILE</option>
-                  </select>
+                  <SearchableSelect label="Carburant">
+                    <select v-model="editForm.fuelType" class="input-table">
+                      <option value="DIESEL">DIESEL</option>
+                      <option value="SUPER">SUPER</option>
+                      <option value="LUBRIFIANT">LUBRIFIANT</option>
+                      <option value="HUILE">HUILE</option>
+                    </select>
+                  </SearchableSelect>
                 </td>
                 <td><input type="number" v-model.number="editForm.capacityL" class="input-table" /></td>
                 <td><input :value="t.currentL" readonly class="input-table readonly" /></td>

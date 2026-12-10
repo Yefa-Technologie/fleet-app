@@ -1,19 +1,31 @@
 import { z } from "zod";
 
 // ================= VEHICLE =================
+const vehicleStatus = z.enum(["EN_SERVICE", "EN_REPARATION", "IMMOBILISE", "HORS_SERVICE"]);
+const statusReason = z.string().trim().max(500).nullable().optional();
+
+export const vehicleStatusSchema = z.object({ status: vehicleStatus, statusReason }).superRefine((data, context) => {
+  if (data.status !== "EN_SERVICE" && !data.statusReason) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["statusReason"], message: "Indiquez un motif pour cet état." });
+  }
+});
+
 export const vehicleSchema = z.object({
   plate: z.string().min(3),
   make: z.string().optional().nullable(),
   model: z.string().optional().nullable(),
   // Synchronisé avec Enum FuelType de Prisma
-  fuelType: z.enum(["DIESEL", "SUPER", "LUBRIFIANT", "HUILE"]),
+  fuelType: z.enum(["DIESEL", "SUPER", "LUBRIFIANT", "HUILE"]).nullable(),
   commissioningDate: z.string().datetime().optional().nullable(),
   chassisNumber: z.string().min(5),
   odometerKm: z.number().int().nonnegative().optional().default(0),
   // Synchronisé avec Enum VehicleStatus de Prisma
-  status: z.enum(["EN_SERVICE", "EN_REPARATION", "HORS_SERVICE"]).optional().default("EN_SERVICE"),
-  // Catégorie véhicule pour calcul norme de consommation
-  category: z.enum(["CITADINE", "BERLINE_SUV", "PICKUP_4X4", "PETIT_CAMION", "POIDS_LOURD", "GROS_PORTEUR"]).optional().nullable(),
+  status: vehicleStatus.optional().default("EN_SERVICE"),
+  statusReason,
+  category: z.enum([
+    "CITADINE", "BERLINE_SUV", "PICKUP_4X4", "PETIT_CAMION", "POIDS_LOURD", "GROS_PORTEUR",
+    "TRACTEUR_ROUTIER", "REMORQUE", "SEMI_REMORQUE", "AUTRE",
+  ]).optional().nullable(),
   consumptionNormL100km: z.number().finite().positive("La norme doit être supérieure à 0 L/100 km.").nullable().optional(),
 });
 

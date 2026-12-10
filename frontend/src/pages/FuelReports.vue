@@ -65,12 +65,14 @@
       </button>
       <button class="btn-print" @click="printReport" :disabled="loading || !hasData">🖨 Imprimer</button>
       <button class="btn-secondary" @click="saveCurrentFilters" title="Sauvegarder les filtres">⭐ Sauvegarder</button>
-      <select v-if="savedFilters.length" v-model="selectedFilterId" @change="loadSavedFilter" class="filter-select">
-        <option value="">Filtres sauvegardés</option>
-        <option v-for="filter in savedFilters" :key="filter.id" :value="filter.id">
-          {{ filter.name }} ({{ filter.startDate }} - {{ filter.endDate }})
-        </option>
-      </select>
+      <SearchableSelect label="Filtres sauvegardés" v-if="savedFilters.length">
+        <select v-model="selectedFilterId" @change="loadSavedFilter" class="filter-select">
+          <option value="">Filtres sauvegardés</option>
+          <option v-for="filter in savedFilters" :key="filter.id" :value="filter.id">
+            {{ filter.name }} ({{ filter.startDate }} - {{ filter.endDate }})
+          </option>
+        </select>
+      </SearchableSelect>
     </div>
 
     <!-- Tabs -->
@@ -471,6 +473,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { CATEGORY_LABELS, CATEGORY_NORMS } from "../utils/vehicleDetails";
 import api from '../services/api.js';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -485,22 +488,6 @@ const startDate = ref(firstOfYear);
 const endDate = ref(today);
 const norm = ref(parseFloat(localStorage.getItem('fuelNorm') || '12'));
 
-const CATEGORY_LABELS = {
-  CITADINE:     'Citadine',
-  BERLINE_SUV:  'Berline/SUV',
-  PICKUP_4X4:   'Pick-up/4x4',
-  PETIT_CAMION: 'Pt Camion',
-  POIDS_LOURD:  'Poids Lourd',
-  GROS_PORTEUR: 'Gros Porteur',
-};
-const CATEGORY_NORMS = {
-  CITADINE:     7,
-  BERLINE_SUV:  10,
-  PICKUP_4X4:   12,
-  PETIT_CAMION: 18,
-  POIDS_LOURD:  28,
-  GROS_PORTEUR: 38,
-};
 const loading = ref(false);
 const pdfExporting = ref(false);
 const error = ref('');

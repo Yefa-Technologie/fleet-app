@@ -14,19 +14,23 @@
             <div class="row row-spaced">
               <div class="field flex-2">
                 <label>Station *</label>
-                <select v-model="form.stationId" @change="handleStationChange" class="custom-input">
-                  <option value="">Choisir station</option>
-                  <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
-                </select>
+                <SearchableSelect label="Station">
+                  <select v-model="form.stationId" @change="handleStationChange" class="custom-input">
+                    <option value="">Choisir station</option>
+                    <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
+                  </select>
+                </SearchableSelect>
               </div>
               <div class="field flex-2">
                 <label>Cuve *</label>
-                <select v-model="form.tankId" :disabled="!form.stationId" class="custom-input">
-                  <option value="">Choisir cuve</option>
-                  <option v-for="t in tanksForStation" :key="t.id" :value="t.id">
-                    {{ t.fuelType }} ({{ t.currentL }}L / {{ t.capacityL }}L)
-                  </option>
-                </select>
+                <SearchableSelect label="Cuve">
+                  <select v-model="form.tankId" :disabled="!form.stationId" class="custom-input">
+                    <option value="">Choisir cuve</option>
+                    <option v-for="t in tanksForStation" :key="t.id" :value="t.id">
+                      {{ t.fuelType }} ({{ t.currentL }}L / {{ t.capacityL }}L)
+                    </option>
+                  </select>
+                </SearchableSelect>
               </div>
               <div class="field flex-2">
                 <label>Fournisseur</label>
@@ -107,12 +111,14 @@
               <div class="row row-spaced">
                 <div class="field flex-2">
                   <label>Station</label>
-                  <select v-model="searchFilters.stationId" class="custom-input" @change="handleSearch">
-                    <option value="">Toutes les stations</option>
-                    <option v-for="station in stations" :key="station.id" :value="station.id">
-                      {{ station.name }}
-                    </option>
-                  </select>
+                  <SearchableSelect label="Station">
+                    <select v-model="searchFilters.stationId" class="custom-input" @change="handleSearch">
+                      <option value="">Toutes les stations</option>
+                      <option v-for="station in stations" :key="station.id" :value="station.id">
+                        {{ station.name }}
+                      </option>
+                    </select>
+                  </SearchableSelect>
                 </div>
                 
                 <div class="field flex-2">
@@ -256,12 +262,14 @@
             </div>
             <div class="pagination-size">
               <label>Lignes par page :</label>
-              <select v-model="itemsPerPage" @change="resetToFirstPage" class="page-size-select">
-                <option value="5">5</option>
-                <option value="10">10</option>
-                <option value="20">20</option>
-                <option value="50">50</option>
-              </select>
+              <SearchableSelect label="Lignes par page">
+                <select v-model="itemsPerPage" @change="resetToFirstPage" class="page-size-select">
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="20">20</option>
+                  <option value="50">50</option>
+                </select>
+              </SearchableSelect>
             </div>
           </div>
         </div>

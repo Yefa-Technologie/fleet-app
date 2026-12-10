@@ -10,17 +10,23 @@
       <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit son numéro de téléphone ou de permis et le mot de passe ci-dessous, puis scanne le QR code.</p>
       <form @submit.prevent="createCode">
         <label>Nom affiché <input v-model.trim="name" maxlength="120" required /></label>
-        <label>Rôle mobile
-          <select v-model="role" required>
-            <option v-for="(label, key) in pairableRoles" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
-        <label v-if="role === 'STATION_MANAGER'">Station
-          <select v-model="stationId" required>
-            <option disabled value="">Sélectionner une station</option>
-            <option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option>
-          </select>
-        </label>
+        <div>
+          <label for="pairing-role">Rôle mobile</label>
+          <SearchableSelect label="Rôle mobile">
+            <select id="pairing-role" v-model="role" required>
+              <option v-for="(label, key) in pairableRoles" :key="key" :value="key">{{ label }}</option>
+            </select>
+          </SearchableSelect>
+        </div>
+        <div v-if="role === 'STATION_MANAGER'">
+          <label for="pairing-station">Station</label>
+          <SearchableSelect label="Station">
+            <select id="pairing-station" v-model="stationId" required>
+              <option disabled value="">Sélectionner une station</option>
+              <option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option>
+            </select>
+          </SearchableSelect>
+        </div>
         <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" /></label>
         <label>Numéro de permis
           <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" />

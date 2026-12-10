@@ -36,6 +36,10 @@ const CATEGORY_LABELS = {
   PETIT_CAMION: "Petit camion",
   POIDS_LOURD:  "Poids lourd",
   GROS_PORTEUR: "Gros porteur",
+  TRACTEUR_ROUTIER: "Tracteur routier",
+  REMORQUE: "Remorque",
+  SEMI_REMORQUE: "Semi-remorque",
+  AUTRE: "Autre",
 };
 const DEFAULT_NORM = 12;
 

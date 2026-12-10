@@ -1,0 +1,2 @@
+ALTER TYPE "VehicleStatus" ADD VALUE 'IMMOBILISE';
+ALTER TABLE "Vehicle" ADD COLUMN "statusReason" TEXT;

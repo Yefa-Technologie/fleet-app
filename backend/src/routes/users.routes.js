@@ -5,6 +5,7 @@ import { prisma } from "../prisma.js";
 import { authPermission } from "../middleware/auth.js";
 import { isDeveloperAccount, isDeveloperUserId } from "../services/role-permissions.js";
 import { asStationPermissions, extractAssignedStationIds } from "../utils/userScope.js";
+import { mobileRoleForUser } from "../utils/mobileProfile.js";
 
 const router = Router();
 
@@ -15,23 +16,37 @@ const editableUserWhere = (id, actor) => isDeveloperAccount(actor)
 const USER_ROLE_VALUES = ["SUPER_ADMIN", "FLEET_MANAGER", "FUEL_MANAGER", "STATION_MANAGER", "VEHICLE_MANAGER", "DRIVER", "VIEWER"];
 const normalizeLicenseNo = (value) => String(value || "").trim().toUpperCase();
 
-const driverPhone = value => String(value || "").trim().replace(/[\s().-]/g, "").replace(/^00/, "+").replace(/^0(?=\d{9}$)/, "+2250") || null;
-const validDriverPhone = phone => !phone || /^\+[1-9]\d{7,14}$/.test(phone);
+const normalizePhone = value => String(value || "").trim().replace(/[\s().-]/g, "").replace(/^00/, "+").replace(/^0(?=\d{9}$)/, "+2250") || null;
+const validPhone = phone => !phone || /^\+[1-9]\d{7,14}$/.test(phone);
 const validMobileLicense = value => value.length <= 64 && /^[\p{L}\p{N}][\p{L}\p{N} .\/-]*$/u.test(value);
 const validMobilePassword = value => typeof value === "string" && /^[A-Za-z0-9]{4,64}$/.test(value);
 
-async function syncDriverMobileAccess(tx, user, { previousLicense, pairMobile, passwordHash }) {
+async function syncUserMobileAccess(tx, user, { previousLicense, pairMobile, passwordHash, canPairStaff }) {
+  const preferredRole = mobileRoleForUser(user);
   const existing = await tx.mobileAccess.findFirst({ where: { driverUserId: user.id } })
     || (user.licenseNo && await tx.mobileAccess.findFirst({
       where: { role: "DRIVER", driverUserId: null, licenseNo: previousLicense || user.licenseNo },
     }));
-  const isDriver = user.role === "DRIVER" || user.roles.includes("DRIVER");
-  if (!isDriver) {
+  const mobileRole = !pairMobile && existing && [user.role, ...user.roles].includes(existing.role) ? existing.role : preferredRole;
+  const staffAccessChanged = existing?.role && existing.role !== "DRIVER" && existing.phone && existing.phone !== user.phone;
+  if (!canPairStaff && ((pairMobile && mobileRole !== "DRIVER") || staffAccessChanged)) {
+    throw Object.assign(new Error("Seul un super administrateur peut modifier cet accès mobile."), { status: 403 });
+  }
+  if (user.phone) {
+    const usedBy = await tx.mobileAccess.findUnique({ where: { phone: user.phone }, select: { id: true } });
+    if (usedBy && usedBy.id !== existing?.id) {
+      throw Object.assign(new Error("Ce numéro est déjà utilisé par un autre accès mobile."), { status: 409 });
+    }
+  }
+  if (!mobileRole || (!pairMobile && existing && existing.role !== mobileRole)) {
     if (existing?.driverUserId) await tx.mobileAccess.delete({ where: { id: existing.id } });
     return null;
   }
   if (!existing && !pairMobile) return null;
 
+  if (pairMobile && mobileRole === "STATION_MANAGER" && !extractAssignedStationIds(user).length) {
+    throw Object.assign(new Error("Affectez une station avant d’associer cet utilisateur au mobile."), { status: 400 });
+  }
   if (!user.phone && existing?.phone && !existing.driverUserId) {
     user.phone = existing.phone;
     await tx.user.update({ where: { id: user.id }, data: { phone: user.phone } });
@@ -39,8 +54,11 @@ async function syncDriverMobileAccess(tx, user, { previousLicense, pairMobile, p
   const code = pairMobile ? randomBytes(32).toString("hex") : null;
   const expiresAt = code ? new Date(Date.now() + 5 * 60_000) : null;
   const fields = {
-    name: user.name, licenseNo: user.licenseNo, phone: user.phone,
-    role: "DRIVER", driverUserId: user.id, assignedVehicleId: user.assignedVehicleId,
+    name: user.name, licenseNo: mobileRole === "DRIVER" ? user.licenseNo : null,
+    phone: mobileRole === "DRIVER" || pairMobile || existing?.phone ? user.phone : null,
+    role: mobileRole, driverUserId: user.id,
+    assignedVehicleId: mobileRole === "DRIVER" ? user.assignedVehicleId : null,
+    assignedStationId: mobileRole === "STATION_MANAGER" ? user.assignedStationId : null,
     ...(passwordHash && { passwordHash }),
     ...(code && { pairingHash: createHash("sha256").update(code).digest("hex"), pairingExpiresAt: expiresAt }),
   };
@@ -143,10 +161,11 @@ const syncUserVehicleHistory = async ({
 
 const sanitizeUser = (u) => {
   if (!u) return null;
-  const { password, ...rest } = u;
+  const { password, driverMobileAccess, ...rest } = u;
   const extraRoles = Array.isArray(rest.roles) ? rest.roles : [];
   return {
     ...rest,
+    phone: rest.phone ?? driverMobileAccess?.phone ?? null,
     roles: extraRoles,
     allRoles: Array.from(new Set([rest.role, ...extraRoles].filter(Boolean))),
     assignedStationIds: extractAssignedStationIds(rest),
@@ -161,6 +180,7 @@ router.get("/", authPermission("system.users"), async (_req, res, next) => {
       include: {
         assignedVehicle: { select: { id: true, plate: true, model: true } },
         assignedStation: { select: { id: true, name: true } },
+        driverMobileAccess: { select: { phone: true } },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -251,17 +271,19 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
     if ((!driverOnly && !cleanEmail) || (cleanEmail && !password)) {
       return res.status(400).json({ message: "L’e-mail et le mot de passe web sont requis pour ce compte." });
     }
-    const cleanPhone = hasDriverRole ? driverPhone(phone) : null;
-    if (!validDriverPhone(cleanPhone)) return res.status(400).json({ message: "Numéro de téléphone invalide." });
-    if (pairMobile && (!hasDriverRole || !effectiveIsActive || !validMobilePassword(mobilePassword))) {
-      return res.status(400).json({ message: "Pour associer un appareil, activez le chauffeur et choisissez un mot de passe mobile de 4 à 64 lettres ou chiffres." });
+    const cleanPhone = normalizePhone(phone);
+    const mobileRole = mobileRoleForUser({ role: effectiveRole, roles: effectiveRoles });
+    if (!validPhone(cleanPhone)) return res.status(400).json({ message: "Numéro de téléphone invalide." });
+    if (pairMobile && (!mobileRole || !effectiveIsActive || !validMobilePassword(mobilePassword))) {
+      return res.status(400).json({ message: "Un compte actif, un rôle mobile et un mot de passe mobile de 4 à 64 lettres ou chiffres sont requis." });
     }
+    if (pairMobile && mobileRole !== "DRIVER" && !cleanPhone) return res.status(400).json({ message: "Indiquez le numéro de téléphone pour la connexion mobile." });
     const mobileHash = pairMobile ? await bcrypt.hash(mobilePassword, 12) : null;
     const cleanLicenseNo = normalizeLicenseNo(licenseNo);
     if (hasDriverRole && !cleanLicenseNo) {
       return res.status(400).json({ message: "Le numéro de permis est requis pour un chauffeur." });
     }
-    if (pairMobile && !validMobileLicense(cleanLicenseNo)) return res.status(400).json({ message: "Numéro de permis invalide pour la connexion mobile." });
+    if (pairMobile && mobileRole === "DRIVER" && !validMobileLicense(cleanLicenseNo)) return res.status(400).json({ message: "Numéro de permis invalide pour la connexion mobile." });
     if (hasDriverRole && cleanLicenseNo) {
       const existingLicense = await findUserByLicenseNo(cleanLicenseNo);
       if (existingLicense) {
@@ -308,7 +330,7 @@ router.post("/", authPermission("system.users"), async (req, res, next) => {
         });
       }
 
-      const mobilePairing = await syncDriverMobileAccess(tx, created, { pairMobile, passwordHash: mobileHash });
+      const mobilePairing = await syncUserMobileAccess(tx, created, { pairMobile, passwordHash: mobileHash, canPairStaff: isSuperAdmin });
       return { user: created, mobilePairing };
     }, { isolationLevel: "Serializable" });
 
@@ -395,18 +417,20 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
     if ((!driverOnly && !cleanEmail) || (cleanEmail && !current.email && !password)) {
       return res.status(400).json({ message: "L’e-mail et le mot de passe web sont requis pour ce compte." });
     }
-    const cleanPhone = hasDriverRole ? (phone === undefined ? current.phone : driverPhone(phone)) : null;
-    if (!validDriverPhone(cleanPhone)) return res.status(400).json({ message: "Numéro de téléphone invalide." });
-    if (pairMobile && (!hasDriverRole || !nextIsActive || !validMobilePassword(mobilePassword))) {
-      return res.status(400).json({ message: "Pour associer un appareil, activez le chauffeur et choisissez un mot de passe mobile de 4 à 64 lettres ou chiffres." });
+    const cleanPhone = phone === undefined ? current.phone : normalizePhone(phone);
+    const mobileRole = mobileRoleForUser({ role: effectiveRole, roles: nextRoles });
+    if (!validPhone(cleanPhone)) return res.status(400).json({ message: "Numéro de téléphone invalide." });
+    if (pairMobile && (!mobileRole || !nextIsActive || !validMobilePassword(mobilePassword))) {
+      return res.status(400).json({ message: "Un compte actif, un rôle mobile et un mot de passe mobile de 4 à 64 lettres ou chiffres sont requis." });
     }
+    if (pairMobile && mobileRole !== "DRIVER" && !cleanPhone) return res.status(400).json({ message: "Indiquez le numéro de téléphone pour la connexion mobile." });
     const mobileHash = pairMobile ? await bcrypt.hash(mobilePassword, 12) : null;
     const currentLicenseNo = normalizeLicenseNo(current.licenseNo);
     const nextLicenseNo = licenseNo !== undefined ? normalizeLicenseNo(licenseNo) : currentLicenseNo;
     if (hasDriverRole && !nextLicenseNo) {
       return res.status(400).json({ message: "Le numéro de permis est requis pour un chauffeur." });
     }
-    if (pairMobile && !validMobileLicense(nextLicenseNo)) return res.status(400).json({ message: "Numéro de permis invalide pour la connexion mobile." });
+    if (pairMobile && mobileRole === "DRIVER" && !validMobileLicense(nextLicenseNo)) return res.status(400).json({ message: "Numéro de permis invalide pour la connexion mobile." });
     if (hasDriverRole && nextLicenseNo) {
       const existingLicense = await findUserByLicenseNo(nextLicenseNo, id);
       if (existingLicense) {
@@ -466,7 +490,12 @@ router.put("/:id", authPermission("system.users"), async (req, res, next) => {
         assignedById: req.user?.userId || null,
       });
 
-      const mobilePairing = await syncDriverMobileAccess(tx, updated, { previousLicense: currentLicenseNo, pairMobile, passwordHash: mobileHash });
+      const mobilePairing = await syncUserMobileAccess(tx, updated, {
+        previousLicense: currentLicenseNo,
+        pairMobile,
+        passwordHash: mobileHash,
+        canPairStaff: isSuperAdmin,
+      });
       return { user: updated, mobilePairing };
     }, { isolationLevel: "Serializable" });
 

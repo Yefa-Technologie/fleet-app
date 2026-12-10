@@ -14,19 +14,23 @@
             <div class="row">
               <div class="field flex-2">
                 <label>Véhicule</label>
-                <select v-model="form.vehicleId" @change="handleVehicleChange" class="custom-input">
-                  <option value="" disabled>Choisir véhicule...</option>
-                  <option v-for="v in activeVehicles" :key="v.id" :value="v.id">{{ v.plate }}</option>
-                </select>
+                <SearchableSelect label="Véhicule">
+                  <select v-model="form.vehicleId" @change="handleVehicleChange" class="custom-input">
+                    <option value="" disabled>Choisir véhicule...</option>
+                    <option v-for="v in activeVehicles" :key="v.id" :value="v.id">{{ v.plate }}</option>
+                  </select>
+                </SearchableSelect>
               </div>
               <div class="field flex-2">
                 <label>Type de maintenance</label>
-                <select v-model="form.maintenanceType" class="custom-input highlight-type">
-                  <option value="REVISION">REVISION</option>
-                  <option value="VIDANGE">VIDANGE</option>
-                  <option value="REPARATION">REPARATION</option>
-                  <option value="DEPANNAGE">DEPANNAGE</option>
-                </select>
+                <SearchableSelect label="Type de maintenance">
+                  <select v-model="form.maintenanceType" class="custom-input highlight-type">
+                    <option value="REVISION">REVISION</option>
+                    <option value="VIDANGE">VIDANGE</option>
+                    <option value="REPARATION">REPARATION</option>
+                    <option value="DEPANNAGE">DEPANNAGE</option>
+                  </select>
+                </SearchableSelect>
               </div>
               <div class="field flex-1">
                 <label>Km Compteur <small v-if="selectedVehicle" class="info-km">({{ selectedVehicle.odometerKm }})</small></label>

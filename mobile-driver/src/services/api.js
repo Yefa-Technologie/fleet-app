@@ -50,6 +50,7 @@ export const verifyMobileSettingsCode = (code) => axios.post(PRODUCTION_API_URL 
 
 export const authApi = {
   login: (identifier, password, credential, pairing) => api.post("/mobile/access/login", { ...identifier, password, credential, pairing }),
+  loginWithWebAccount: (phone, password, credential) => api.post("/mobile/access/login/account", { phone, password, credential }),
   biometricLogin: (credential) => api.post("/mobile/access/biometric/login", { credential }, { timeout: 6000 }),
   setBiometric: (credential, token, deviceCredential) => api.put("/mobile/access/biometric", { credential, deviceCredential }, { headers: { Authorization: "Bearer " + token } }),
   me: () => api.get("/auth/me", { timeout: 6000 }),

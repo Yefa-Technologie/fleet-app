@@ -3,14 +3,13 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { activeMobileDriver, mobileProfile, mobileProfileWithVehicle } from "../utils/mobileProfile.js";
+import { activeMobileAccess, activeMobileDevice, mobileProfile, mobileProfileWithVehicle, staffMobileRole, webPasswordVersion } from "../utils/mobileProfile.js";
 import { auth } from "../middleware/auth.js";
 import { validMobileSettingsCode, mobileSettingsId } from "../services/mobile-settings-code.js";
 import { prisma } from "../prisma.js";
 import { buildToken } from "./auth.routes.js";
 
 const router = Router();
-const mobileRoles = ["SUPER_ADMIN", "FLEET_MANAGER", "STATION_MANAGER", "DRIVER"];
 const hashSecret = (secret) => createHash("sha256").update(secret).digest("hex");
 const newSecret = () => randomBytes(32).toString("hex");
 const limit = rateLimit({
@@ -47,6 +46,11 @@ const deviceLimit = rateLimit({
   skip: req => !secret.safeParse(req.body?.credential).success,
   message: { message: "Trop d’essais sur cet appareil. Réessayez dans 15 minutes." },
 });
+const staffLoginSchema = z.object({
+  phone: phoneNumber,
+  password: z.string().min(1).max(512),
+  credential: secret.optional(),
+});
 
 const manage = auth(["SUPER_ADMIN"]);
 
@@ -71,6 +75,9 @@ router.post("/pairing", manage, limit, async (req, res, next) => {
     return res.status(400).json({ message: "Indiquez un numéro de téléphone ou de permis." });
   }
   try {
+    if (phone && await prisma.user.findUnique({ where: { phone }, select: { id: true } })) {
+      return res.status(409).json({ message: "Ce numéro appartient à un utilisateur. Associez son appareil depuis Utilisateurs." });
+    }
     if (role === "STATION_MANAGER" && (!assignedStationId || !await prisma.station.findUnique({ where: { id: assignedStationId }, select: { id: true } }))) {
       return res.status(400).json({ message: "Sélectionnez une station pour le gestionnaire." });
     }
@@ -95,6 +102,60 @@ router.delete("/devices/:id", manage, limit, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.post("/login/account", limit, deviceLimit, async (req, res, next) => {
+  const input = staffLoginSchema.safeParse(req.body);
+  const denied = () => res.status(401).json({ message: "Numéro ou mot de passe du compte Web incorrect." });
+  if (!input.success) return denied();
+  const { phone, password, credential } = input.data;
+  try {
+    const account = await prisma.user.findUnique({ where: { phone } });
+    if (!account?.isActive || !staffMobileRole(account) || !(await bcrypt.compare(password, account.password))) return denied();
+    const result = await prisma.$transaction(async (tx) => {
+      const current = await tx.user.findUnique({ where: { id: account.id } });
+      if (!current?.isActive || current.phone !== phone || current.password !== account.password) return null;
+      const role = staffMobileRole(current);
+      if (!role) return null;
+
+      let access = await tx.mobileAccess.findUnique({ where: { driverUserId: current.id } });
+      if (!access) {
+        access = await tx.mobileAccess.create({ data: {
+          driverUserId: current.id, name: current.name, role,
+          passwordHash: await bcrypt.hash(newSecret(), 10),
+        } });
+      } else if (access.role !== role) {
+        await tx.mobileDevice.deleteMany({ where: { accessId: access.id } });
+        access = await tx.mobileAccess.update({
+          where: { id: access.id },
+          data: { role, pairingHash: null, pairingExpiresAt: null, licenseNo: null },
+        });
+      }
+
+      const version = webPasswordVersion(current.password);
+      const existing = credential && await tx.mobileDevice.findFirst({
+        where: { accessId: access.id, secretHash: hashSecret(credential), webPasswordVersion: version },
+      });
+      if (existing) return { access, account: current, device: existing };
+      await tx.mobileDevice.deleteMany({
+        where: { accessId: access.id, webPasswordVersion: { not: null }, NOT: { webPasswordVersion: version } },
+      });
+      const deviceSecret = newSecret();
+      const device = await tx.mobileDevice.create({
+        data: { accessId: access.id, secretHash: hashSecret(deviceSecret), webPasswordVersion: version },
+      });
+      return { access, account: current, device, deviceSecret };
+    }, { isolationLevel: "Serializable" });
+    if (!result) return denied();
+    const { access, account: current, device, deviceSecret } = result;
+    const user = await mobileProfileWithVehicle(mobileProfile({ ...access, driverUser: current }));
+    res.set("Cache-Control", "no-store").json({
+      token: buildToken(access, device.id), user, webLogin: true, ...(deviceSecret ? { deviceSecret } : {}),
+    });
+  } catch (error) {
+    if (["P2002", "P2034"].includes(error.code)) return res.status(409).json({ message: "Connexion simultanée. Réessayez." });
+    next(error);
+  }
+});
+
 router.post("/login", limit, deviceLimit, async (req, res, next) => {
   const input = loginSchema.safeParse(req.body);
   const denied = () => res.status(401).json({ message: "Numéro, mot de passe ou association invalide. Vérifiez le serveur sélectionné." });
@@ -106,9 +167,11 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
       where: accountId ? { id: accountId } : phone ? { phone } : licenseNo ? { licenseNo } : { pairingHash: credentialHash },
       include: { driverUser: true },
     });
-    if (!access || !mobileRoles.includes(access.role) || !activeMobileDriver(access)) return denied();
+    if (!access || !activeMobileAccess(access)) return denied();
     if (pairing && (access.pairingHash !== credentialHash || !(access.pairingExpiresAt > new Date()))) return denied();
-    let device = pairing ? null : await prisma.mobileDevice.findFirst({ where: { accessId: access.id, secretHash: credentialHash } });
+    let device = pairing ? null : await prisma.mobileDevice.findFirst({
+      where: { accessId: access.id, secretHash: credentialHash, webPasswordVersion: null },
+    });
     if (!pairing && !device) return denied();
     if (!(await bcrypt.compare(password, access.passwordHash))) return denied();
 
@@ -130,6 +193,7 @@ router.post("/login", limit, deviceLimit, async (req, res, next) => {
     res.set("Cache-Control", "no-store").json({
       token: buildToken(access, device.id),
       user: profile,
+      webLogin: false,
       ...(deviceSecret ? { deviceSecret } : {}),
     });
   } catch (error) { next(error); }
@@ -159,9 +223,9 @@ router.post("/biometric/login", limit, deviceLimit, async (req, res, next) => {
       where: { biometricHash: hashSecret(parsed.data) },
       include: { access: { include: { driverUser: true } } },
     });
-    if (!device || !mobileRoles.includes(device.access.role) || !activeMobileDriver(device.access)) return denied();
+    if (!activeMobileDevice(device)) return denied();
     const user = await mobileProfileWithVehicle(mobileProfile(device.access));
-    res.set("Cache-Control", "no-store").json({ token: buildToken(device.access, device.id), user });
+    res.set("Cache-Control", "no-store").json({ token: buildToken(device.access, device.id), user, webLogin: Boolean(device.webPasswordVersion) });
   } catch (error) { next(error); }
 });
 

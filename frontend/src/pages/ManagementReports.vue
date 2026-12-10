@@ -69,21 +69,23 @@
       <div class="filter-group" v-if="showVehicleFilter">
         <label>Véhicule</label>
         <div class="vehicle-select-wrapper">
-          <select
-            v-model="selectedVehicleId"
-            @change="fetchData"
-            class="filter-select"
-            :disabled="vehiclesLoading"
-          >
-            <option value="">
-              {{ vehiclesLoading ? 'Chargement...' : vehicles.length ? 'Tous les véhicules' : 'Aucun véhicule' }}
-            </option>
-            <option
-              v-for="v in vehicles"
-              :key="v.id"
-              :value="v.id"
-            >{{ v.plate }}{{ v.label ? ' - ' + v.label : '' }}</option>
-          </select>
+          <SearchableSelect label="Véhicule">
+            <select
+              v-model="selectedVehicleId"
+              @change="fetchData"
+              class="filter-select"
+              :disabled="vehiclesLoading"
+            >
+              <option value="">
+                {{ vehiclesLoading ? 'Chargement...' : vehicles.length ? 'Tous les véhicules' : 'Aucun véhicule' }}
+              </option>
+              <option
+                v-for="v in vehicles"
+                :key="v.id"
+                :value="v.id"
+              >{{ v.plate }}{{ v.label ? ' - ' + v.label : '' }}</option>
+            </select>
+          </SearchableSelect>
           <button
             v-if="selectedVehicleId"
             class="vehicle-clear-btn"
@@ -112,9 +114,11 @@
         </div>
         <div class="filter-group">
           <label>Mois</label>
-          <select v-model.number="monthlyMonth" @change="fetchData">
-            <option v-for="(name, i) in monthNames" :key="i" :value="i + 1">{{ name }}</option>
-          </select>
+          <SearchableSelect label="Mois">
+            <select v-model.number="monthlyMonth" @change="fetchData">
+              <option v-for="(name, i) in monthNames" :key="i" :value="i + 1">{{ name }}</option>
+            </select>
+          </SearchableSelect>
         </div>
       </template>
 
@@ -567,7 +571,8 @@
             <div class="kpi-block">
               <div class="kpi-block-title">Flotte</div>
               <div class="kpi-row"><span>En service</span><strong class="text-green">{{ data.monthly.fleet.active }}</strong></div>
-              <div class="kpi-row"><span>En réparation</span><strong class="text-orange">{{ data.monthly.fleet.inRepair }}</strong></div>
+              <div class="kpi-row"><span>En entretien</span><strong class="text-orange">{{ data.monthly.fleet.inRepair }}</strong></div>
+              <div class="kpi-row"><span>Immobilisés</span><strong>{{ data.monthly.fleet.immobilized }}</strong></div>
               <div class="kpi-row"><span>Hors service</span><strong class="text-red">{{ data.monthly.fleet.outOfService }}</strong></div>
             </div>
             <div class="kpi-block">
@@ -602,7 +607,8 @@
             <div class="kpi-block">
               <div class="kpi-block-title">Flotte</div>
               <div class="kpi-row"><span>En service</span><strong class="text-green">{{ data.fleetReport.fleet.active }}</strong></div>
-              <div class="kpi-row"><span>En réparation</span><strong class="text-orange">{{ data.fleetReport.fleet.inRepair }}</strong></div>
+              <div class="kpi-row"><span>En entretien</span><strong class="text-orange">{{ data.fleetReport.fleet.inRepair }}</strong></div>
+              <div class="kpi-row"><span>Immobilisés</span><strong>{{ data.fleetReport.fleet.immobilized }}</strong></div>
               <div class="kpi-row"><span>Hors service</span><strong class="text-red">{{ data.fleetReport.fleet.outOfService }}</strong></div>
             </div>
             <div class="kpi-block">
@@ -654,6 +660,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from "vue";
+import { CATEGORY_LABELS, CATEGORY_NORMS } from "../utils/vehicleDetails";
 import { useAuthStore } from "../stores/auth";
 import { useCompanyStore } from "../stores/company.js";
 import api from "../services/api";
@@ -1026,22 +1033,6 @@ onMounted(() => {
 watch(dailyDate, fetchData);
 
 // ── Référentiels catégories ───────────────────────────────────
-const CATEGORY_LABELS = {
-  CITADINE:     'Citadine',
-  BERLINE_SUV:  'Berline/SUV',
-  PICKUP_4X4:   'Pick-up/4x4',
-  PETIT_CAMION: 'Pt Camion',
-  POIDS_LOURD:  'Poids Lourd',
-  GROS_PORTEUR: 'Gros Porteur',
-};
-const CATEGORY_NORMS = {
-  CITADINE:     7,
-  BERLINE_SUV:  10,
-  PICKUP_4X4:   12,
-  PETIT_CAMION: 18,
-  POIDS_LOURD:  28,
-  GROS_PORTEUR: 38,
-};
 
 // ── Helpers ───────────────────────────────────────────────────
 function fmt(n)     { return n != null ? Number(n).toLocaleString('fr-FR') : '-'; }

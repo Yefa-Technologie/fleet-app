@@ -1,0 +1,4 @@
+ALTER TABLE "Vehicle" ALTER COLUMN "fuelType" DROP NOT NULL;
+
+ALTER TABLE "Vehicle" ADD CONSTRAINT "Vehicle_fuelType_required"
+CHECK ("fuelType" IS NOT NULL OR COALESCE("category" IN ('REMORQUE', 'SEMI_REMORQUE'), FALSE));

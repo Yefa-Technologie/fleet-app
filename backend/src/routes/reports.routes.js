@@ -713,6 +713,7 @@ router.get("/summary/monthly", auth(ADMIN_ROLES), async (req, res, next) => {
         total:        vehicles.length,
         active:       vehicles.filter(v => v.status === "EN_SERVICE").length,
         inRepair:     vehicles.filter(v => v.status === "EN_REPARATION").length,
+        immobilized: vehicles.filter(v => v.status === "IMMOBILISE").length,
         outOfService: vehicles.filter(v => v.status === "HORS_SERVICE").length,
       },
       alerts: {
@@ -782,6 +783,7 @@ router.get("/summary/fleet", auth(ADMIN_ROLES), async (req, res, next) => {
         totalVehicles: vehicles.length,
         active:        vehicles.filter(v => v.status === "EN_SERVICE").length,
         inRepair:      vehicles.filter(v => v.status === "EN_REPARATION").length,
+        immobilized:  vehicles.filter(v => v.status === "IMMOBILISE").length,
         outOfService:  vehicles.filter(v => v.status === "HORS_SERVICE").length,
         totalDrivers:  drivers.length,
         totalStations: stations.length,

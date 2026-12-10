@@ -115,7 +115,7 @@ const LoginScreen = ({ navigation }) => {
 
           <View style={[styles.formPanel, isTablet && styles.formPanelTablet]}>
             <Text style={[styles.welcome, isTablet && styles.welcomeTablet]}>Bienvenue !</Text>
-            <Text style={styles.welcomeSub}>{connectingKnownAccount ? rememberedAccount.name : "Associez votre accès FleetEnergy à cet appareil."}</Text>
+            <Text style={styles.welcomeSub}>{connectingKnownAccount ? rememberedAccount.name : "Gestionnaires et administrateurs : connectez-vous avec votre téléphone et le mot de passe Web."}</Text>
 
             {!connectingKnownAccount && !validPairingCode && <>
 
@@ -180,7 +180,7 @@ const LoginScreen = ({ navigation }) => {
               <TouchableOpacity style={styles.pairButton} disabled={loading} onPress={() => {
                 setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setError("");
               }}>
-                <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Associer un autre compte"}</Text>
+                <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Utiliser un autre compte"}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={styles.pairButton} onPress={() => navigation.navigate("GuideMobile")} accessibilityRole="button">
@@ -188,7 +188,7 @@ const LoginScreen = ({ navigation }) => {
             </TouchableOpacity>
             {!connectingKnownAccount && <>
             <TouchableOpacity style={styles.pairButton} onPress={openScanner} disabled={loading}>
-              <Text style={styles.pairLabel}>{validPairingCode ? "Scanner un autre QR" : "Associer ce téléphone"}</Text>
+              <Text style={styles.pairLabel}>{validPairingCode ? "Scanner un autre QR" : "Scanner un QR d’association"}</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.pairButton} onPress={() => setEnterCode(!enterCode)} disabled={loading}>
               <Text style={styles.pairLabel}>Saisir le code d’association</Text>
@@ -196,7 +196,6 @@ const LoginScreen = ({ navigation }) => {
             {enterCode && <TextInput style={styles.input} value={pairingCode} onChangeText={value => setPairingCode(value.trim().toLowerCase())}
               accessibilityLabel="Code d’association" placeholder="Code fourni par l’administrateur" placeholderTextColor="#64748b"
               autoCapitalize="none" autoCorrect={false} maxLength={64} />}
-            {!validPairingCode && <Text style={styles.welcomeSub}>Scanne le QR fourni par ton administrateur. Le mot de passe reste nécessaire.</Text>}
             </>}
           </View>
         </View>

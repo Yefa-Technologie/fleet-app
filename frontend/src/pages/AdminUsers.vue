@@ -1,6 +1,7 @@
 <template>
   <section class="users-page">
 
+    <template v-if="!showUserForm">
     <!-- ── Header ── -->
     <div class="page-header">
       <div class="page-header-left">
@@ -13,6 +14,7 @@
         </div>
       </div>
       <div class="page-header-actions">
+        <button ref="newUserButton" type="button" class="btn-primary" @click="openNewUser">+ Nouvel utilisateur</button>
         <RouterLink v-if="canPairMobile(authStore.user)" class="btn-refresh roles-link" :to="{ name: 'MobilePairing' }">
           Association mobile
         </RouterLink>
@@ -42,20 +44,27 @@
       </div>
     </div>
 
-    <!-- ── Form card ── -->
-    <div class="card form-card">
+    <p v-if="error" class="alert alert-error" role="alert">{{ error }}</p>
+    <p v-if="success" class="alert alert-success" role="status">{{ success }}</p>
+    </template>
+
+    <div v-if="showUserForm" class="user-registration">
+      <button type="button" class="back-to-users" :disabled="submitting" @click="closeUserForm">← Retour aux utilisateurs</button>
+      <form class="card form-card" @submit.prevent="saveUser">
       <div class="card-header">
         <div class="card-header-icon" :class="editingId ? 'edit' : 'create'">
           <svg v-if="editingId" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
           <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         </div>
-        <h2>{{ editingId ? "Modifier l'utilisateur" : "Nouvel utilisateur" }}</h2>
+        <h2 ref="userFormHeading" tabindex="-1">{{ editingId ? "Modifier l’utilisateur" : "Nouvel utilisateur" }}</h2>
       </div>
 
+      <section class="user-form-section" aria-labelledby="user-identity">
+      <h3 id="user-identity">Identité et connexion</h3>
       <div class="form-grid">
         <div class="field">
-          <label>Nom complet</label>
-          <input v-model.trim="form.name" type="text" placeholder="Jean Dupont" />
+          <label for="account-name">Nom complet</label>
+          <input id="account-name" v-model.trim="form.name" type="text" placeholder="Jean Dupont" required />
         </div>
         <div v-if="!driverOnly || form.email || editingDriverEmail" class="field">
           <label>{{ driverOnly ? "E-mail web facultatif" : "E-mail" }}</label>
@@ -66,9 +75,12 @@
           <label>Numéro de permis</label>
           <input v-model.trim="form.licenseNo" type="text" placeholder="Ex: AB123456" />
         </div>
-        <div v-if="formHasDriverRole" class="field">
-          <label>Téléphone mobile facultatif</label>
-          <input v-model.trim="form.phone" type="tel" placeholder="0700000000 ou +2250700000000" />
+        <div class="field">
+          <label for="account-phone">Téléphone</label>
+          <input id="account-phone" v-model.trim="form.phone" type="tel" autocomplete="tel"
+            placeholder="0700000000 ou +2250700000000" />
+          <small v-if="formMobileRole && formMobileRole !== 'DRIVER'">Sur le mobile, utilisez ce numéro et le mot de passe Web.</small>
+          <small v-else>Ce numéro peut servir d’identifiant sur le mobile.</small>
         </div>
         <div v-if="!driverOnly || form.email" class="field">
           <label>Mot de passe {{ editingId ? "(laisser vide pour conserver)" : "" }}</label>
@@ -76,15 +88,20 @@
             autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" name="create_user_password" />
         </div>
         <div class="field">
-          <label class="toggle-label">
-            <span>Compte actif</span>
-            <div class="toggle" :class="{ active: form.isActive }" @click="form.isActive = !form.isActive">
-              <div class="toggle-knob"></div>
-            </div>
-          </label>
+          <div class="toggle-label">
+            <label for="account-active">Compte actif</label>
+            <button id="account-active" type="button" role="switch" class="toggle" :aria-checked="form.isActive"
+              :class="{ active: form.isActive }" @click="form.isActive = !form.isActive">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
         </div>
       </div>
 
+      </section>
+
+      <section class="user-form-section" aria-labelledby="user-roles">
+      <h3 id="user-roles">Rôles et affectations</h3>
       <div class="roles-section">
         <p class="section-label">Rôles</p>
         <div class="chips-row">
@@ -98,13 +115,15 @@
         </p>
       </div>
 
-      <div class="form-grid">
+      <div v-if="formHasDriverRole || form.assignedVehicleId" class="form-grid">
         <div class="field">
-          <label>Véhicule affecté (DRIVER)</label>
-          <select v-model="form.assignedVehicleId">
-            <option value="">Aucun</option>
-            <option v-for="v in availableVehicles" :key="v.id" :value="v.id">{{ v.plate }} - {{ v.model || "N/A" }}</option>
-          </select>
+          <label>Véhicule affecté</label>
+          <SearchableSelect label="Véhicule affecté">
+            <select v-model="form.assignedVehicleId">
+              <option value="">Aucun</option>
+              <option v-for="v in availableVehicles" :key="v.id" :value="v.id">{{ v.plate }} - {{ v.model || "N/A" }}</option>
+            </select>
+          </SearchableSelect>
         </div>
       </div>
 
@@ -118,7 +137,9 @@
         </div>
       </div>
 
-      <div v-if="error" class="alert alert-error">
+      </section>
+
+      <div v-if="error" class="alert alert-error" role="alert">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
         {{ error }}
       </div>
@@ -127,24 +148,27 @@
         {{ success }}
       </div>
 
-      <div v-if="formHasDriverRole" class="field mobile-association-field">
+      <section v-if="formMobileRole === 'DRIVER'" class="user-form-section field mobile-association-field" aria-labelledby="user-mobile">
+        <h3 id="user-mobile">Accès mobile</h3>
         <label><input v-model="form.pairMobile" type="checkbox" :disabled="!form.isActive" /> Associer un appareil mobile</label>
         <template v-if="form.pairMobile && form.isActive">
           <label>Mot de passe mobile</label>
           <input v-model="form.mobilePassword" type="password" autocomplete="new-password" placeholder="4 lettres ou chiffres minimum" />
           <small>La génération d’un nouveau QR déconnecte l’appareil déjà associé.</small>
         </template>
-      </div>
+      </section>
 
       <div class="form-actions">
-        <button class="btn-primary" :disabled="submitting" @click="saveUser">
+        <button type="submit" class="btn-primary" :disabled="submitting">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
           {{ submitting ? "Enregistrement…" : (editingId ? "Mettre à jour" : "Créer l'utilisateur") }}
         </button>
-        <button v-if="editingId" class="btn-cancel" @click="resetForm">Annuler</button>
+        <button type="button" class="btn-cancel" :disabled="submitting" @click="closeUserForm">Annuler</button>
       </div>
+      </form>
     </div>
 
+    <template v-else>
     <div v-if="pairing" class="card form-card">
       <h2>Association mobile</h2>
       <p>Dans FleetEnergy mobile, utilise {{ [pairing.licenseNo, pairing.phone].filter(Boolean).join(" ou ") }}. Scanne le QR ou saisis le code avant {{ new Date(pairing.expiresAt).toLocaleTimeString("fr-FR") }}.</p>
@@ -186,7 +210,8 @@
                   <div class="avatar">{{ u.name?.charAt(0)?.toUpperCase() || '?' }}</div>
                   <div>
                     <div class="user-name">{{ u.name }}</div>
-                    <div class="user-email">{{ u.email || u.phone }}</div>
+                    <div v-if="u.email" class="user-email">{{ u.email }}</div>
+                    <div v-if="u.phone" class="user-email">{{ u.phone }}</div>
                   </div>
                 </div>
               </td>
@@ -330,11 +355,12 @@
       </div>
     </div>
 
+    </template>
   </section>
 </template>
 
 <script setup>
-import { computed, onActivated, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onActivated, onMounted, reactive, ref } from "vue";
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
 import QRCode from "qrcode";
@@ -348,6 +374,9 @@ const stations = ref([]);
 const loading = ref(false);
 const submitting = ref(false);
 const editingId = ref(null);
+const showUserForm = ref(false);
+const userFormHeading = ref(null);
+const newUserButton = ref(null);
 const error = ref("");
 const success = ref("");
 const loadingHistory = ref(false);
@@ -369,6 +398,10 @@ const computedPrimaryRole = computed(() =>
   ROLE_PRIORITY.find(r => form.selectedRoles.includes(r)) || ""
 );
 const formHasDriverRole = computed(() => form.selectedRoles.includes("DRIVER"));
+const MOBILE_ROLES = ["SUPER_ADMIN", "FLEET_MANAGER", "STATION_MANAGER", "DRIVER"];
+const formMobileRole = computed(() =>
+  ROLE_PRIORITY.find((role) => MOBILE_ROLES.includes(role) && form.selectedRoles.includes(role))
+);
 const userHasRole = (u, role) => {
   const roles = Array.from(new Set([u?.role, ...((u?.roles || []))].filter(Boolean)));
   return roles.includes(role);
@@ -420,6 +453,25 @@ const resetForm = () => {
   form.assignedVehicleId = ""; form.assignedStationIds = [];
   error.value = ""; success.value = "";
 };
+
+async function showForm() {
+  showUserForm.value = true;
+  await nextTick();
+  userFormHeading.value?.focus();
+}
+
+function openNewUser() {
+  resetForm();
+  pairing.value = null;
+  return showForm();
+}
+
+async function closeUserForm() {
+  resetForm();
+  showUserForm.value = false;
+  await nextTick();
+  newUserButton.value?.focus();
+}
 
 const formatAdditionalRoles = (roles = [], primaryRole = null) => {
   const all = Array.from(new Set([primaryRole, ...(roles || [])].filter(Boolean)));
@@ -475,6 +527,8 @@ const loadConnectedUsers = async () => {
 };
 
 const startEdit = (u) => {
+  resetForm();
+  pairing.value = null;
   editingId.value = u.id;
   form.name = u.name || ""; form.email = u.email || ""; form.licenseNo = u.licenseNo || "";
   form.password = ""; form.phone = u.phone || "";
@@ -488,14 +542,16 @@ const startEdit = (u) => {
     ...(u.assignedStationIds || []),
     ...(u.assignedStationId ? [u.assignedStationId] : [])
   ]));
+  showForm();
 };
 
 const saveUser = async () => {
+  if (submitting.value) return;
   error.value = ""; success.value = "";
   if (!form.name || (!driverOnly.value && !form.email) || (!editingId.value && form.email && !form.password)) {
     error.value = "Le nom est requis. Un compte web nécessite un e-mail et un mot de passe à la création."; return;
   }
-  const pairMobile = formHasDriverRole.value && form.pairMobile && form.isActive;
+  const pairMobile = Boolean(formMobileRole.value === "DRIVER" && form.pairMobile && form.isActive);
   if (pairMobile && !/^[A-Za-z0-9]{4,64}$/.test(form.mobilePassword)) {
     error.value = "Le mot de passe mobile doit contenir de 4 à 64 lettres ou chiffres."; return;
   }
@@ -514,7 +570,7 @@ const saveUser = async () => {
     const primaryRole = computedPrimaryRole.value;
     const payload = {
       name: form.name, email: form.email || null,
-      phone: formHasDriverRole.value ? form.phone : null,
+      phone: form.phone || null,
       pairMobile, mobilePassword: pairMobile ? form.mobilePassword : undefined,
       licenseNo: formHasDriverRole.value ? form.licenseNo : null,
       role: primaryRole,
@@ -529,7 +585,7 @@ const saveUser = async () => {
     const { data } = editing
       ? await api.put(`/users/${editingId.value}`, payload)
       : await api.post("/users", payload);
-    resetForm();
+    await closeUserForm();
     pairing.value = data.mobilePairing || null;
     pairingQr.value = "";
     if (pairing.value) {
@@ -772,7 +828,13 @@ onActivated(() => { initializePageState(); loadConnectedUsers(); });
 }
 
 /* ── Form ── */
-.form-card { }
+.user-registration { width: min(100%, 880px); align-self: center; }
+.back-to-users { margin-bottom: 12px; padding: 6px 0; border: 0; background: transparent; color: #4338ca; font-weight: 700; cursor: pointer; }
+.user-form-section { padding: 18px 22px; border-bottom: 1px solid #e2e8f0; }
+.user-form-section h3 { margin: 0 0 12px; color: #1e293b; font-size: 15px; }
+.user-form-section .form-grid { padding: 0; }
+.user-form-section .roles-section, .user-form-section .stations-section { padding: 12px 0; }
+.user-form-section small { color: #475569; font-size: .8rem; }
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -1058,6 +1120,6 @@ tbody tr:last-child td { border-bottom: none; }
   .form-grid { grid-template-columns: 1fr; }
   .stats-bar { flex-wrap: wrap; }
 }
-.mobile-association-field { margin-top: 14px; max-width: 360px; }
+.mobile-association-field input[type="password"] { width: min(100%, 360px); }
 .mobile-association-field input[type="checkbox"] { width: auto; }
 </style>

@@ -11,8 +11,8 @@
           <strong>{{ driverVehicle.plate }}</strong>
         </div>
         <div class="mobile-driver-line">
-          <span>Modèle</span>
-          <strong>{{ driverVehicle.make || "-" }} {{ driverVehicle.model || "" }}</strong>
+          <span>Type, marque et modèle</span>
+          <strong>{{ vehicleDetails(driverVehicle) }}</strong>
         </div>
         <div class="mobile-driver-line">
           <span>Kilométrage</span>
@@ -20,7 +20,7 @@
         </div>
         <div class="mobile-driver-line">
           <span>Statut</span>
-          <strong>{{ String(driverVehicle.status || "").replaceAll("_", " ") || "-" }}</strong>
+          <strong>{{ vehicleStatuses[driverVehicle.status]?.label || "—" }}</strong>
         </div>
       </div>
 
@@ -62,92 +62,126 @@
     </template>
 
     <template v-else>
-    <div class="header-flex">
-      <h2 class="title">🚗 Gestion du Parc <span class="badge">{{ items.length }}</span></h2>
-      <transition name="shake">
-        <div v-if="error" class="error-pill">⚠️ {{ error }}</div>
-      </transition>
-    </div>
+    <section v-if="showVehicleForm" class="registration-screen" aria-labelledby="vehicle-form-title">
+      <header class="registration-header">
+        <button type="button" class="back-link" :disabled="saving" @click="closeForm">← Retour au parc</button>
+        <h2 id="vehicle-form-title" ref="formHeading" class="registration-title" tabindex="-1">
+          {{ editingId ? "Modifier le véhicule" : "Nouveau véhicule" }}
+        </h2>
+        <p v-if="editingId" class="registration-description">{{ originalVehicle?.plate }}</p>
+        <p v-else class="registration-description">Les champs marqués d’un astérisque sont obligatoires.</p>
+      </header>
 
-    <div :class="['toolbar-form shadow-sm', { 'edit-mode': editingId }]">
-      <div class="input-grid">
-        <div class="input-group">
-          <label>Plaque *</label>
-          <input v-model="form.plate" placeholder="Ex: 1234AB01" />
-        </div>
-        <div class="input-group">
-          <label>Châssis *</label>
-          <input v-model="form.chassisNumber" placeholder="N° Châssis" />
-        </div>
-        <div class="input-group mini">
-          <label>Marque</label>
-          <input v-model="form.make" placeholder="Ex: Toyota" />
-        </div>
-        <div class="input-group mini">
-          <label>Modèle</label>
-          <input v-model="form.model" placeholder="Ex: Hilux" />
-        </div>
-        <div class="input-group mini">
-          <label>Mise en circulation</label>
-          <input type="date" v-model="form.commissioningDate" />
-        </div>
-        <div class="input-group mini">
-          <label>Carburant</label>
-          <select v-model="form.fuelType" :disabled="editingId">
-            <option value="DIESEL">DIESEL</option>
-            <option value="SUPER">SUPER</option>
-            <option value="LUBRIFIANT">LUBRIFIANT</option>
-            <option value="HUILE">HUILE</option>
-          </select>
-        </div>
-        <div class="input-group mini">
-          <label>Catégorie</label>
-          <select v-model="form.category">
-            <option :value="null">- Non définie -</option>
-            <option value="CITADINE">Citadine (7 L/100km)</option>
-            <option value="BERLINE_SUV">Berline / SUV (10 L/100km)</option>
-            <option value="PICKUP_4X4">Pick-up / 4x4 (12 L/100km)</option>
-            <option value="PETIT_CAMION">Petit camion 3-7t (18 L/100km)</option>
-            <option value="POIDS_LOURD">Poids lourd 15-20t (28 L/100km)</option>
-            <option value="GROS_PORTEUR">Gros porteur 40t (38 L/100km)</option>
-          </select>
-        </div>
-        <div class="input-group">
-          <label for="vehicle-consumption-norm">Norme propre (L/100 km)</label>
-          <input
-            id="vehicle-consumption-norm"
-            v-model.number="form.consumptionNormL100km"
-            type="number"
-            min="0"
-            step="any"
-            placeholder="Norme standard"
-            aria-describedby="vehicle-consumption-help"
-          />
-          <small id="vehicle-consumption-help" class="muted">Laisser vide pour utiliser la norme standard.</small>
-        </div>
-        <div class="input-group mini">
-          <label>Km</label>
-          <input type="number" v-model.number="form.odometerKm" />
-        </div>
-        <div class="input-group mini">
-          <label>Statut</label>
-          <select v-model="form.status">
-            <option value="EN_SERVICE">EN SERVICE</option>
-            <option value="EN_REPARATION">EN RÉPARATION</option>
-            <option value="HORS_SERVICE">HORS SERVICE</option>
-          </select>
-        </div>
-        
-        <div class="actions-btn">
-          <button v-if="!editingId" class="btn-save" @click="create">
-            ＋ Enregistrer
+      <form class="registration-form" @submit.prevent="saveVehicle">
+        <fieldset class="form-section">
+          <legend>Identification</legend>
+          <div class="section-grid">
+            <div class="input-group">
+              <label for="vehicle-plate">Matricule *</label>
+              <input id="vehicle-plate" v-model.trim="form.plate" minlength="3" placeholder="Ex. 1234AB01" required />
+            </div>
+            <div class="input-group">
+              <label for="vehicle-chassis">Numéro de châssis *</label>
+              <input id="vehicle-chassis" v-model.trim="form.chassisNumber" minlength="5" placeholder="Numéro inscrit sur le véhicule" required />
+            </div>
+            <div v-if="plateMatches.length" class="plate-matches">
+              <p>Véhicules déjà enregistrés avec un matricule correspondant</p>
+              <ul>
+                <li v-for="vehicle in plateMatches" :key="vehicle.id">
+                  <span><strong>{{ vehicle.plate }}</strong> · {{ vehicleDetails(vehicle) }}</span>
+                  <button type="button" class="back-link" :disabled="saving" @click="prepareEdit(vehicle)">Modifier</button>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Caractéristiques</legend>
+          <div class="section-grid">
+            <div class="input-group">
+              <label for="vehicle-type">Type de véhicule</label>
+              <SearchableSelect label="Type de véhicule" static-options>
+                <select id="vehicle-type" v-model="form.category" @change="handleTypeChange">
+                  <option :value="null">Non renseigné</option>
+                  <option v-for="(type, code) in VEHICLE_TYPES" :key="code" :value="code">{{ type.label }}</option>
+                </select>
+              </SearchableSelect>
+            </div>
+            <div class="input-group">
+              <label for="vehicle-fuel">Carburant</label>
+              <SearchableSelect label="Carburant">
+                <select id="vehicle-fuel" v-model="form.fuelType" :disabled="fuelLocked">
+                  <option v-if="optionalFuel" :value="null">Sans carburant</option>
+                  <option v-else :value="null" disabled>Choisir un carburant</option>
+                  <option value="DIESEL">Diesel</option>
+                  <option value="SUPER">Super</option>
+                  <option value="LUBRIFIANT">Lubrifiant</option>
+                  <option value="HUILE">Huile</option>
+                </select>
+              </SearchableSelect>
+            </div>
+            <div class="input-group">
+              <label for="vehicle-make">Marque</label>
+              <input id="vehicle-make" v-model.trim="form.make" placeholder="Ex. Toyota" />
+            </div>
+            <div class="input-group">
+              <label for="vehicle-model">Modèle</label>
+              <input id="vehicle-model" v-model.trim="form.model" placeholder="Ex. Hilux" />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Suivi du véhicule</legend>
+          <div class="section-grid">
+            <div class="input-group">
+              <label for="vehicle-commissioning">Mise en circulation</label>
+              <input id="vehicle-commissioning" type="date" v-model="form.commissioningDate" />
+            </div>
+            <div class="input-group">
+              <label for="vehicle-mileage">Kilométrage (km)</label>
+              <input id="vehicle-mileage" type="number" min="0" step="1" v-model.number="form.odometerKm" />
+            </div>
+            <div v-if="form.fuelType" class="input-group">
+              <label for="vehicle-consumption-norm">Norme propre (L/100 km)</label>
+              <input
+                id="vehicle-consumption-norm"
+                v-model.number="form.consumptionNormL100km"
+                type="number"
+                min="0"
+                step="any"
+                :placeholder="standardNorm ? `${standardNorm} L/100 km` : 'Norme standard'"
+                aria-describedby="vehicle-consumption-help"
+              />
+              <small id="vehicle-consumption-help" class="muted">
+                {{ standardNorm ? `Norme du type sélectionné · ${standardNorm} L/100 km` : "Laisser vide pour utiliser la norme standard." }}
+              </small>
+            </div>
+          </div>
+        </fieldset>
+
+        <p v-if="error" class="error-pill" role="alert">{{ error }}</p>
+        <div class="form-actions">
+          <button type="button" class="btn-cancel" :disabled="saving" @click="closeForm">Annuler</button>
+          <button type="submit" class="btn-save" :disabled="saving">
+            {{ saving ? "Enregistrement…" : editingId ? "Enregistrer les modifications" : "Enregistrer le véhicule" }}
           </button>
-          <template v-else>
-            <button class="btn-update" @click="update">💾 Modification</button>
-            <button class="btn-cancel" @click="cancelEdit">✕ Quitter</button>
-          </template>
         </div>
-      </div>
+      </form>
+    </section>
+
+    <template v-else>
+    <div class="header-flex">
+      <h2 class="title">Gestion du parc <span class="badge">{{ items.length }}</span></h2>
+      <button ref="newVehicleButton" type="button" class="btn-save" @click="openNewForm">+ Nouveau véhicule</button>
+    </div>
+    <p v-if="notice" class="success-notice" role="status">{{ notice }}</p>
+    <p v-if="error" class="error-pill" role="alert">{{ error }}</p>
+    <div class="input-group plate-search">
+      <label for="vehicle-plate-search">Rechercher par matricule</label>
+      <input id="vehicle-plate-search" v-model="plateSearch" type="search" placeholder="Ex. 1234AB01" />
+      <small v-if="plateQuery" class="muted" role="status">{{ visibleVehicles.length }} véhicule(s) trouvé(s)</small>
     </div>
 
     <div class="table-card">
@@ -156,9 +190,9 @@
           <thead>
             <tr>
               <th>Véhicule</th>
-              <th>Marque/Model</th>
+              <th>Marque / Modèle</th>
               <th>Carburant</th>
-              <th>Catégorie</th>
+              <th>Type de véhicule</th>
               <th>Norme propre</th>
               <th>Mise en circulation</th>
               <th>Kilométrage</th>
@@ -167,25 +201,31 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="v in items" :key="v.id" :class="{ 'row-editing': editingId === v.id }">
+            <tr v-for="v in visibleVehicles" :key="v.id">
               <td>
                 <div class="primary-td">{{ v.plate }}</div>
-                <div class="secondary-td">{{ v.chassisNumber }} ({{ v.make || 'N/A' }})</div>
+                <div class="secondary-td">{{ v.chassisNumber }}</div>
               </td>
               <td>{{ v.make }} {{ v.model }}</td>
-              <td><span :class="['pill-fuel', v.fuelType.toLowerCase()]">{{ v.fuelType }}</span></td>
-              <td><span v-if="v.category" class="pill-category">{{ CATEGORY_LABELS[v.category] }}</span><span v-else class="muted">-</span></td>
-              <td v-if="v.consumptionNormL100km != null">{{ v.consumptionNormL100km.toLocaleString("fr-FR") }} L/100 km</td>
+              <td>
+                <span v-if="v.fuelType" :class="['pill-fuel', v.fuelType.toLowerCase()]">{{ v.fuelType }}</span>
+                <span v-else class="muted">Sans carburant</span>
+              </td>
+              <td><span v-if="VEHICLE_TYPES[v.category]" class="pill-category">{{ VEHICLE_TYPES[v.category].label }}</span><span v-else class="muted">-</span></td>
+              <td v-if="!v.fuelType" class="muted">—</td>
+              <td v-else-if="v.consumptionNormL100km != null">{{ v.consumptionNormL100km.toLocaleString("fr-FR") }} L/100 km</td>
               <td v-else class="muted">Standard</td>
               <td>{{ formatDate(v.commissioningDate) }}</td>
               <td class="km-cell">{{ v.odometerKm.toLocaleString() }} km</td>
               <td>
                 <div class="status-wrapper">
                   <span :class="['status-dot', v.status.toLowerCase()]"></span>
-                  <span class="status-text">{{ v.status.replace('_', ' ') }}</span>
+                  <span class="status-text">{{ vehicleStatuses[v.status]?.label || "—" }}</span>
                 </div>
+                <div v-if="v.statusReason" class="status-reason">{{ v.statusReason }}</div>
               </td>
               <td class="text-right">
+                <button type="button" class="declare-btn" @click="openDeclaration(v)">Déclarer</button>
                 <button class="btn-edit" @click="prepareEdit(v)" title="Modifier">
                       <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                     </button>
@@ -200,8 +240,43 @@
           </tbody>
         </table>
       </div>
-      <div v-if="items.length === 0" class="empty-state">Aucun véhicule dans la base.</div>
+      <div v-if="visibleVehicles.length === 0" class="empty-state">
+        {{ plateQuery ? "Aucun véhicule ne correspond à ce matricule." : "Aucun véhicule dans la base." }}
+      </div>
     </div>
+
+    <dialog ref="declarationDialog" class="declaration-dialog" aria-labelledby="declaration-title" @cancel.prevent="closeDeclaration">
+      <form v-if="declaredVehicle" class="declaration-form" @submit.prevent="saveDeclaration">
+        <h3 id="declaration-title">Déclarer un état</h3>
+        <p class="muted">{{ declaredVehicle.plate }} · {{ vehicleStatuses[declaredVehicle.status]?.label }}</p>
+        <div class="input-group">
+          <label for="declared-status">Nouvel état</label>
+          <SearchableSelect label="État" static-options>
+            <select id="declared-status" v-model="declaration.status" required>
+              <option value="" disabled>Choisir un état</option>
+              <option v-for="(state, code) in vehicleStatuses" :key="code" :value="code">{{ state.action }}</option>
+            </select>
+          </SearchableSelect>
+        </div>
+        <div v-if="declaration.status" class="input-group">
+          <label for="declaration-reason">Motif {{ reasonRequired ? '*' : '(facultatif)' }}</label>
+          <textarea
+            id="declaration-reason"
+            v-model.trim="declaration.statusReason"
+            :required="reasonRequired"
+            maxlength="500"
+            rows="3"
+          />
+        </div>
+        <p v-if="declarationError" class="error-pill" role="alert">{{ declarationError }}</p>
+        <div class="form-actions">
+          <button type="button" class="btn-cancel" :disabled="declaring" @click="closeDeclaration">Annuler</button>
+          <button type="submit" class="btn-save" :disabled="declaring || !declaration.status">
+            {{ declaring ? "Enregistrement…" : "Confirmer" }}
+          </button>
+        </div>
+      </form>
+    </dialog>
 
     <div v-if="selectedHistoryVehicle" class="table-card history-card">
       <div class="history-head">
@@ -238,26 +313,42 @@
       </div>
     </div>
     </template>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import api from "../services/api";
 import { useAuthStore } from "../stores/auth";
-
-const CATEGORY_LABELS = {
-  CITADINE:     'Citadine',
-  BERLINE_SUV:  'Berline/SUV',
-  PICKUP_4X4:   'Pick-up/4x4',
-  PETIT_CAMION: 'Pt Camion',
-  POIDS_LOURD:  'Poids Lourd',
-  GROS_PORTEUR: 'Gros Porteur',
-};
+import { normalizePlate } from "../utils/search";
+import { VEHICLE_TYPES, vehicleDetails } from "../utils/vehicleDetails";
 
 const items = ref([]);
+const plateSearch = ref("");
+const plateQuery = computed(() => normalizePlate(plateSearch.value));
+const visibleVehicles = computed(() =>
+  items.value.filter((vehicle) => normalizePlate(vehicle.plate).includes(plateQuery.value))
+);
 const error = ref("");
+const notice = ref("");
 const editingId = ref(null);
+const showVehicleForm = ref(false);
+const saving = ref(false);
+const formHeading = ref(null);
+const newVehicleButton = ref(null);
+const vehicleStatuses = {
+  EN_REPARATION: { label: "En entretien", action: "Mettre en entretien" },
+  IMMOBILISE: { label: "Immobilisé", action: "Immobiliser" },
+  EN_SERVICE: { label: "En service", action: "Mettre en service" },
+  HORS_SERVICE: { label: "Hors service", action: "Mettre hors service" },
+};
+const declarationDialog = ref(null);
+const declaredVehicle = ref(null);
+const declaration = ref({ status: "", statusReason: "" });
+const declarationError = ref("");
+const declaring = ref(false);
+const reasonRequired = computed(() => Boolean(declaration.value.status) && declaration.value.status !== "EN_SERVICE");
 const authStore = useAuthStore();
 const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1200);
 const isMobile = computed(() => viewportWidth.value <= 768);
@@ -283,15 +374,74 @@ const initialForm = {
   consumptionNormL100km: null,
   chassisNumber: "",
   odometerKm: 0,
-  status: "EN_SERVICE"
 };
 
 const form = ref({ ...initialForm });
-const vehiclePayload = () => ({
-  ...form.value,
-  commissioningDate: toIsoDateOrNull(form.value.commissioningDate),
-  consumptionNormL100km: form.value.consumptionNormL100km === "" ? null : form.value.consumptionNormL100km,
+const plateMatches = computed(() => {
+  const query = normalizePlate(form.value.plate);
+  if (editingId.value || query.length < 3) return [];
+  return items.value.filter((vehicle) => normalizePlate(vehicle.plate).includes(query));
 });
+const standardNorm = computed(() => VEHICLE_TYPES[form.value.category]?.norm);
+const optionalFuel = computed(() => Boolean(VEHICLE_TYPES[form.value.category]?.optionalFuel));
+const originalVehicle = computed(() => items.value.find((vehicle) => vehicle.id === editingId.value));
+const fuelLocked = computed(() => Boolean(originalVehicle.value?.fuelType && !optionalFuel.value &&
+  !VEHICLE_TYPES[originalVehicle.value.category]?.optionalFuel));
+
+function handleTypeChange() {
+  if (optionalFuel.value && !editingId.value) form.value.fuelType = null;
+  if (fuelLocked.value) form.value.fuelType = originalVehicle.value.fuelType;
+}
+
+const vehiclePayload = () => ({
+  plate: form.value.plate,
+  chassisNumber: form.value.chassisNumber,
+  make: form.value.make,
+  model: form.value.model,
+  category: form.value.category,
+  fuelType: form.value.fuelType,
+  odometerKm: form.value.odometerKm,
+  commissioningDate: toIsoDateOrNull(form.value.commissioningDate),
+  consumptionNormL100km: !form.value.fuelType || form.value.consumptionNormL100km === ""
+    ? null
+    : form.value.consumptionNormL100km,
+});
+
+async function openDeclaration(vehicle) {
+  declaredVehicle.value = vehicle;
+  declaration.value = { status: "", statusReason: "" };
+  declarationError.value = "";
+  notice.value = "";
+  await nextTick();
+  declarationDialog.value?.showModal();
+}
+
+function closeDeclaration() {
+  if (declaring.value) return;
+  declarationDialog.value?.close();
+  declaredVehicle.value = null;
+}
+
+async function saveDeclaration() {
+  if (declaring.value || !declaration.value.status) return;
+  declarationError.value = "";
+  if (reasonRequired.value && !declaration.value.statusReason) {
+    declarationError.value = "Indiquez un motif pour cet état.";
+    return;
+  }
+  declaring.value = true;
+  try {
+    const { data } = await api.patch(`/vehicles/${declaredVehicle.value.id}/status`, declaration.value);
+    items.value = items.value.map((vehicle) => vehicle.id === data.id ? data : vehicle);
+    notice.value = `${data.plate} · ${vehicleStatuses[data.status].label}`;
+    declarationDialog.value?.close();
+    declaredVehicle.value = null;
+  } catch (e) {
+    declarationError.value = e.response?.data?.issues?.[0]?.message || e.response?.data?.message || "Impossible de déclarer cet état.";
+  } finally {
+    declaring.value = false;
+  }
+}
 
 async function load() {
   try {
@@ -312,45 +462,69 @@ async function load() {
   } catch (e) { console.error("Erreur de chargement", e); }
 }
 
-async function create() {
+async function openForm(vehicle = null) {
+  if (saving.value) return;
+  editingId.value = vehicle?.id ?? null;
+  form.value = vehicle
+    ? { ...vehicle, commissioningDate: toInputDate(vehicle.commissioningDate) }
+    : { ...initialForm };
   error.value = "";
-  try {
-    await api.post("/vehicles", vehiclePayload());
-    form.value = { ...initialForm };
-    await load();
-  } catch (e) {
-    error.value = e.response?.data?.issues?.[0]?.message || e.response?.data?.message || "Erreur de création";
-  }
+  notice.value = "";
+  showVehicleForm.value = true;
+  await nextTick();
+  formHeading.value?.focus();
 }
 
-function prepareEdit(v) {
-  editingId.value = v.id;
-  form.value = {
-    ...v,
-    commissioningDate: toInputDate(v.commissioningDate),
-  };
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+function openNewForm() {
+  return openForm();
 }
 
-function cancelEdit() {
+function prepareEdit(vehicle) {
+  return openForm(vehicle);
+}
+
+async function closeForm() {
+  showVehicleForm.value = false;
   editingId.value = null;
   form.value = { ...initialForm };
   error.value = "";
+  await nextTick();
+  newVehicleButton.value?.focus();
 }
 
-async function update() {
+async function saveVehicle() {
+  if (saving.value) return;
   error.value = "";
+  const plate = normalizePlate(form.value.plate);
+  if (items.value.some((vehicle) => vehicle.id !== editingId.value && normalizePlate(vehicle.plate) === plate)) {
+    error.value = "Ce matricule correspond à un véhicule déjà enregistré.";
+    return;
+  }
+  if (!form.value.fuelType && !optionalFuel.value) {
+    error.value = "Choisissez le carburant du véhicule.";
+    return;
+  }
+
+  saving.value = true;
+  const id = editingId.value;
+  const payload = vehiclePayload();
   try {
-    await api.put(`/vehicles/${editingId.value}`, vehiclePayload());
-    cancelEdit();
+    if (id) await api.put(`/vehicles/${id}`, payload);
+    else await api.post("/vehicles", payload);
     await load();
+    plateSearch.value = "";
+    notice.value = id ? "Modifications enregistrées." : "Véhicule enregistré.";
+    await closeForm();
   } catch (e) {
-    error.value = e.response?.data?.issues?.[0]?.message || e.response?.data?.message || "Erreur lors de la mise à jour";
+    error.value = e.response?.data?.issues?.[0]?.message || e.response?.data?.message || "Impossible d’enregistrer le véhicule.";
+  } finally {
+    saving.value = false;
   }
 }
 
 async function remove(id) {
   error.value = "";
+  notice.value = "";
   if (confirm("Supprimer définitivement ce véhicule ?")) {
     try {
       await api.delete(`/vehicles/${id}`);
@@ -449,39 +623,49 @@ onUnmounted(() => {
 .page-container { padding: 16px; font-family: 'Inter', sans-serif; max-width: 1400px; margin: 0 auto; }
 
 /* HEADER */
-.header-flex { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; min-height: 45px; }
+.header-flex { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; min-height: 45px; }
 .title { margin: 0; font-size: 1.25rem; color: #1e293b; font-weight: 800; }
 .badge { background: #4338ca; color: white; padding: 2px 10px; border-radius: 12px; font-size: 0.8rem; margin-left: 8px; }
 
-/* ERREUR & ANIMATION */
 .error-pill { background: #fee2e2; color: #b91c1c; padding: 8px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 700; border: 1px solid #fecaca; }
-.shake-enter-active { animation: shake 0.4s; }
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-5px); }
-  75% { transform: translateX(5px); }
+.success-notice { background: #ecfdf5; color: #065f46; padding: 10px 14px; border: 1px solid #a7f3d0; border-radius: 8px; }
+.registration-screen { max-width: 860px; margin: 0 auto; color: #1e293b; }
+.registration-header { margin: 4px 0 26px; }
+.registration-title { margin: 12px 0 5px; font-size: clamp(1.6rem, 3vw, 2.15rem); line-height: 1.15; }
+.registration-description { margin: 0; color: #475569; font-size: .875rem; }
+.back-link { padding: 4px 0; border: 0; background: transparent; color: #4338ca; font: inherit; font-weight: 700; cursor: pointer; }
+.back-link:hover { text-decoration: underline; }
+.registration-form { display: grid; gap: 20px; }
+.form-section { min-width: 0; margin: 0; padding: 14px 22px 22px; border: 1px solid #dbe3ef; border-radius: 12px; background: #fff; }
+.form-section legend { padding: 0 8px; color: #283652; font-size: 1rem; font-weight: 750; }
+.section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+.plate-search { max-width: 360px; margin-bottom: 16px; }
+.input-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.input-group label { font-size: .83rem; font-weight: 700; color: #334155; }
+.input-group input, .input-group select, .input-group textarea { min-width: 0; min-height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 12px; font-size: .92rem; background: white; color: #1e293b; }
+.input-group textarea { padding: 10px 12px; resize: vertical; }
+.input-group select:disabled { background: #f1f5f9; color: #475569; }
+.input-group input:focus-visible, .input-group select:focus-visible, button:focus-visible { outline: 2px solid #6366f1; outline-offset: 2px; }
+.plate-matches { grid-column: 1 / -1; padding: 10px 12px; border-radius: 8px; background: #f1f5ff; font-size: .83rem; }
+.plate-matches p { margin: 0 0 6px; font-weight: 700; }
+.plate-matches ul { max-height: 155px; overflow: auto; list-style: none; margin: 0; padding: 0; }
+.plate-matches li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; }
+.form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid #dbe3ef; }
+.btn-save, .btn-cancel {
+  min-height: 42px; padding: 8px 16px; border-radius: 8px; font-weight: 700; font-size: .875rem; cursor: pointer;
+  border: 1px solid transparent;
 }
-
-/* TOOLBAR & INPUTS */
-.toolbar-form { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 15px; margin-bottom: 25px; transition: all 0.3s ease; }
-.edit-mode { border: 2px solid #10b981 !important; background: #f0fdf4 !important; }
-
-.input-grid { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
-.input-group { display: flex; flex-direction: column; gap: 5px; flex: 2; min-width: 140px; }
-.input-group.mini { flex: 1; min-width: 100px; }
-.input-group label { font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
-.input-group input, .input-group select { height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0 10px; font-size: 13px; background: white; }
-
-/* BOUTONS ACTIONS (TAILLE ÉQUIVALENTE) */
-.actions-btn { display: flex; gap: 10px; flex: 1; min-width: 240px; }
-.btn-save, .btn-update, .btn-cancel {
-  height: 38px; border-radius: 8px; font-weight: 700; font-size: 13px; cursor: pointer;
-  transition: 0.2s; border: none; display: flex; align-items: center; justify-content: center; gap: 6px;
-}
-.btn-save { width: 100%; background: #4338ca; color: white; }
-.btn-update { flex: 1; background: #10b981; color: white; }
-.btn-cancel { flex: 1; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
-.btn-save:hover, .btn-update:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn-save { background: #4338ca; color: white; }
+.btn-save:hover:not(:disabled) { background: #3730a3; }
+.btn-cancel { background: #fff; color: #334155; border-color: #cbd5e1; }
+.btn-cancel:hover:not(:disabled) { background: #f1f5f9; }
+.declare-btn { padding: 6px 9px; border: 1px solid #c7d2fe; border-radius: 6px; background: #eef2ff; color: #3730a3; font-weight: 700; cursor: pointer; }
+.declare-btn:hover { background: #e0e7ff; }
+.declaration-dialog { width: min(440px, calc(100% - 28px)); max-height: calc(100% - 28px); padding: 22px; border: 1px solid #dbe3ef; border-radius: 12px; color: #1e293b; }
+.declaration-dialog::backdrop { background: rgb(15 23 42 / 45%); }
+.declaration-form { display: grid; gap: 14px; }
+.declaration-form h3, .declaration-form p { margin: 0; }
+button:disabled { cursor: default; opacity: .65; }
 
 /* TABLEAU */
 .table-card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
@@ -500,7 +684,9 @@ onUnmounted(() => {
 .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
 .status-dot.en_service { background: #10b981; box-shadow: 0 0 5px #10b981; }
 .status-dot.en_reparation { background: #f59e0b; }
+.status-dot.immobilise { background: #7c3aed; }
 .status-dot.hors_service { background: #ef4444; }
+.status-reason { margin-top: 4px; max-width: 210px; color: #475569; font-size: .75rem; overflow-wrap: anywhere; }
 
 .text-right { text-align: right; }
 .btn-icon { background: none; border: none; cursor: pointer; padding: 6px; border-radius: 6px; transition: 0.2s; font-size: 1rem; }
@@ -513,7 +699,6 @@ onUnmounted(() => {
 .btn-icon.edit:hover { background: #e0e7ff; }
 .btn-icon.trash:hover { background: #fee2e2; }
 
-.row-editing { background-color: #f0f7ff !important; }
 .empty-state { padding: 40px; text-align: center; color: #94a3b8; font-style: italic; }
 
 .mobile-driver-header {
@@ -561,8 +746,9 @@ onUnmounted(() => {
   font-size: 12px;
 }
 
-@media (max-width: 900px) {
-  .input-group { flex: 1 1 calc(50% - 12px); }
-  .actions-btn { flex: 1 1 100%; }
+@media (max-width: 560px) {
+  .section-grid { grid-template-columns: minmax(0, 1fr); }
+  .form-section { padding: 12px 14px 16px; }
+  .form-actions > button { flex: 1 1 auto; }
 }
 </style>

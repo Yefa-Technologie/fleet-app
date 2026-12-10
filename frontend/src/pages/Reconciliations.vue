@@ -26,19 +26,23 @@
       <div class="filters-bar">
         <div class="filter-group">
           <label>Station</label>
-          <select v-model="filters.stationId" @change="load">
-            <option value="">Toutes</option>
-            <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
-          </select>
+          <SearchableSelect label="Station">
+            <select v-model="filters.stationId" @change="load">
+              <option value="">Toutes</option>
+              <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </SearchableSelect>
         </div>
         <div class="filter-group">
           <label>Statut</label>
-          <select v-model="filters.status" @change="load">
-            <option value="">Tous</option>
-            <option value="PENDING">En attente</option>
-            <option value="VALIDATED">Validé</option>
-            <option value="REJECTED">Rejeté</option>
-          </select>
+          <SearchableSelect label="Statut">
+            <select v-model="filters.status" @change="load">
+              <option value="">Tous</option>
+              <option value="PENDING">En attente</option>
+              <option value="VALIDATED">Validé</option>
+              <option value="REJECTED">Rejeté</option>
+            </select>
+          </SearchableSelect>
         </div>
         <div class="filter-group">
           <label>Du</label>
@@ -120,20 +124,24 @@
       <div class="filters-bar">
         <div class="filter-group">
           <label>Action</label>
-          <select v-model="auditFilters.action" @change="loadAudit">
-            <option value="">Toutes</option>
-            <option value="SUPPLY">Approvisionnement</option>
-            <option value="DISPENSE">Ravitaillement</option>
-            <option value="RECONCILIATION">Rapprochement</option>
-            <option value="ADJUSTMENT">Ajustement</option>
-          </select>
+          <SearchableSelect label="Action">
+            <select v-model="auditFilters.action" @change="loadAudit">
+              <option value="">Toutes</option>
+              <option value="SUPPLY">Approvisionnement</option>
+              <option value="DISPENSE">Ravitaillement</option>
+              <option value="RECONCILIATION">Rapprochement</option>
+              <option value="ADJUSTMENT">Ajustement</option>
+            </select>
+          </SearchableSelect>
         </div>
         <div class="filter-group">
           <label>Station</label>
-          <select v-model="auditFilters.stationId" @change="loadAudit">
-            <option value="">Toutes</option>
-            <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
-          </select>
+          <SearchableSelect label="Station">
+            <select v-model="auditFilters.stationId" @change="loadAudit">
+              <option value="">Toutes</option>
+              <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </SearchableSelect>
         </div>
         <div class="filter-group">
           <label>Du</label>
@@ -197,19 +205,23 @@
         <div class="modal-body">
           <div class="form-group">
             <label>Station *</label>
-            <select v-model="form.stationId" @change="onStationChange">
-              <option value="">Sélectionner une station</option>
-              <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
-            </select>
+            <SearchableSelect label="Station">
+              <select v-model="form.stationId" @change="onStationChange">
+                <option value="">Sélectionner une station</option>
+                <option v-for="s in stations" :key="s.id" :value="s.id">{{ s.name }}</option>
+              </select>
+            </SearchableSelect>
           </div>
           <div class="form-group">
             <label>Cuve *</label>
-            <select v-model="form.tankId" @change="onTankChange">
-              <option value="">Sélectionner une cuve</option>
-              <option v-for="t in filteredTanks" :key="t.id" :value="t.id">
-                {{ t.name }} - {{ t.fuelType }} ({{ fmt(t.currentL) }}/{{ fmt(t.capacityL) }}L)
-              </option>
-            </select>
+            <SearchableSelect label="Cuve">
+              <select v-model="form.tankId" @change="onTankChange">
+                <option value="">Sélectionner une cuve</option>
+                <option v-for="t in filteredTanks" :key="t.id" :value="t.id">
+                  {{ t.name }} - {{ t.fuelType }} ({{ fmt(t.currentL) }}/{{ fmt(t.capacityL) }}L)
+                </option>
+              </select>
+            </SearchableSelect>
           </div>
           <div v-if="selectedTank" class="tank-info-card">
             <div class="tank-info-row">
@@ -234,15 +246,17 @@
           </div>
           <div class="form-group">
             <label>Motif</label>
-            <select v-model="form.reason">
-              <option value="">Non précisé</option>
-              <option value="Évaporation naturelle">Évaporation naturelle</option>
-              <option value="Erreur de comptage">Erreur de comptage</option>
-              <option value="Fuite détectée">Fuite détectée</option>
-              <option value="Pompage non enregistré">Pompage non enregistré</option>
-              <option value="Inventaire physique périodique">Inventaire physique périodique</option>
-              <option value="Autre">Autre</option>
-            </select>
+            <SearchableSelect label="Motif">
+              <select v-model="form.reason">
+                <option value="">Non précisé</option>
+                <option value="Évaporation naturelle">Évaporation naturelle</option>
+                <option value="Erreur de comptage">Erreur de comptage</option>
+                <option value="Fuite détectée">Fuite détectée</option>
+                <option value="Pompage non enregistré">Pompage non enregistré</option>
+                <option value="Inventaire physique périodique">Inventaire physique périodique</option>
+                <option value="Autre">Autre</option>
+              </select>
+            </SearchableSelect>
           </div>
           <div class="form-group">
             <label>Notes</label>
