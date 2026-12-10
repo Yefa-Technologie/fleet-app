@@ -56,13 +56,20 @@ const manage = auth(["SUPER_ADMIN"]);
 
 router.get("/devices", manage, async (req, res, next) => {
   try {
-    res.set("Cache-Control", "no-store").json(await prisma.mobileAccess.findMany({
+    const accesses = await prisma.mobileAccess.findMany({
       orderBy: { name: "asc" },
       select: {
         id: true, name: true, phone: true, licenseNo: true, role: true, pairingExpiresAt: true,
-        devices: { select: { id: true, createdAt: true }, orderBy: { createdAt: "asc" } },
+        driverUser: { select: { id: true, name: true, phone: true } },
+        devices: { where: { webPasswordVersion: null }, select: { id: true, createdAt: true }, orderBy: { createdAt: "asc" } },
       },
-    }));
+    });
+    res.set("Cache-Control", "no-store").json(accesses.map(({ driverUser, ...access }) => ({
+      ...access,
+      userId: driverUser?.id || null,
+      name: driverUser?.name || access.name,
+      phone: driverUser?.phone || access.phone,
+    })));
   } catch (error) { next(error); }
 });
 
@@ -97,7 +104,17 @@ router.post("/pairing", manage, limit, async (req, res, next) => {
 
 router.delete("/devices/:id", manage, limit, async (req, res, next) => {
   try {
-    await prisma.mobileAccess.deleteMany({ where: { id: req.params.id } });
+    await prisma.$transaction(async (tx) => {
+      const id = req.params.id;
+      await tx.mobileAccess.deleteMany({ where: { id, driverUserId: null } });
+      const linked = await tx.mobileAccess.updateMany({
+        where: { id, driverUserId: { not: null } },
+        data: { pairingHash: null, pairingExpiresAt: null },
+      });
+      if (linked.count) {
+        await tx.mobileDevice.deleteMany({ where: { accessId: id, webPasswordVersion: null } });
+      }
+    });
     res.sendStatus(204);
   } catch (error) { next(error); }
 });

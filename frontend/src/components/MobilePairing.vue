@@ -1,164 +1,189 @@
 <template>
   <section class="mobile-pairing">
     <h1>Association mobile</h1>
-    <button type="button" :aria-expanded="showForm" aria-controls="mobile-pairing-form" :disabled="busy" @click="toggleForm">
-      {{ showForm ? "Masquer le formulaire" : "Associer un appareil" }}
-    </button>
-    <p v-if="message" role="status">{{ message }}</p>
-    <div id="mobile-pairing-form" v-show="showForm">
-      <p>Pour créer ou associer un chauffeur, ouvre Utilisateurs.</p>
-      <p>Crée un accès FleetEnergy mobile pour un appareil. À la première connexion, son utilisateur saisit son numéro de téléphone ou de permis et le mot de passe ci-dessous, puis scanne le QR code.</p>
-      <form @submit.prevent="createCode">
-        <label>Nom affiché <input v-model.trim="name" maxlength="120" required /></label>
-        <div>
-          <label for="pairing-role">Rôle mobile</label>
-          <SearchableSelect label="Rôle mobile">
-            <select id="pairing-role" v-model="role" required>
-              <option v-for="(label, key) in pairableRoles" :key="key" :value="key">{{ label }}</option>
+    <p v-if="message" :role="messageIsError ? 'alert' : 'status'" :class="messageIsError ? 'error' : 'notice'">{{ message }}</p>
+
+    <section class="pairing-card" aria-labelledby="pairing-title">
+      <h2 id="pairing-title">Rattacher un compte utilisateur</h2>
+      <p v-if="usersError" class="error" role="alert">{{ usersError }}</p>
+      <p v-else-if="!users.length">{{ loading ? "Chargement des utilisateurs…" : "Aucun utilisateur actif avec un rôle mobile." }}</p>
+      <form v-else @submit.prevent="createCode">
+        <div class="field">
+          <label for="pairing-user">Utilisateur</label>
+          <SearchableSelect label="Utilisateur">
+            <select id="pairing-user" v-model="userId" required :disabled="busy" @change="clearCode">
+              <option disabled value="">Rechercher un utilisateur</option>
+              <option v-for="user in users" :key="user.id" :value="user.id">{{ userOptionLabel(user) }}</option>
             </select>
           </SearchableSelect>
         </div>
-        <div v-if="role === 'STATION_MANAGER'">
-          <label for="pairing-station">Station</label>
-          <SearchableSelect label="Station">
-            <select id="pairing-station" v-model="stationId" required>
-              <option disabled value="">Sélectionner une station</option>
-              <option v-for="station in stations" :key="station.id" :value="station.id">{{ station.name }}</option>
-            </select>
-          </SearchableSelect>
+        <p v-if="selectedUser && !canGenerateForSelectedUser" class="error">
+          Ajoutez le téléphone, le permis ou l’affectation manquante dans <RouterLink :to="{ name: 'AdminUsers' }">Utilisateurs</RouterLink>.
+        </p>
+        <div class="field">
+          <label for="pairing-password">Mot de passe de l’association</label>
+          <input id="pairing-password" v-model="password" type="password" autocomplete="new-password"
+            pattern="[A-Za-z0-9]{4,64}" minlength="4" maxlength="64" :disabled="busy" required />
+          <small>De 4 à 64 lettres ou chiffres.</small>
         </div>
-        <label>Numéro de téléphone <input v-model.trim="phone" type="tel" placeholder="0700000000 ou +2250700000000" autocomplete="tel" /></label>
-        <label>Numéro de permis
-          <input v-model.trim="licenseNo" placeholder="AB123456" maxlength="64" />
-        </label>
-        <p>Indique au moins un numéro.</p>
-        <p>Pour un numéro ivoirien, tu peux saisir les dix chiffres. Pour un autre pays, indique le préfixe international.</p>
-        <label>Mot de passe mobile <input v-model="password" type="password" autocomplete="new-password" pattern="[A-Za-z0-9]{4,64}" required /></label>
-        <p>Le mot de passe mobile contient au moins quatre lettres ou chiffres.</p>
-        <button type="submit" :disabled="busy">Générer le QR code</button>
+        <button type="submit" :disabled="busy || !canGenerateForSelectedUser">
+          {{ busy ? "Traitement…" : "Générer le QR code" }}
+        </button>
       </form>
-      <div v-if="code" ref="result">
-        <canvas v-show="qrReady" ref="qrCanvas" role="img" aria-label="QR code d’association FleetEnergy"></canvas>
-        <p>Dans FleetEnergy mobile, utilise <strong>{{ pairedIdentifier }}</strong> et scanne le QR code ou saisis le code ci-dessous avant {{ expiry }}. Le code ne fonctionne qu’une fois.</p>
-        <label>Code d’association à copier <input :value="code" readonly @focus="$event.target.select()" /></label>
-      </div>
-    </div>
-    <h2>Accès mobiles</h2>
-    <p v-if="listError" role="alert">{{ listError }}</p>
-    <p v-else-if="!accesses.length">Aucun accès mobile enregistré.</p>
-    <ul v-else class="access-list">
-      <li v-for="access in accesses" :key="access.id">
-        <div><strong>{{ access.name }}</strong> · {{ [access.phone, access.licenseNo].filter(Boolean).join(" · ") }} · {{ roles[access.role] || access.role }}
-          <div>{{ access.devices.length ? 'Appareil associé' : 'En attente d’association' }}</div>
+
+      <div v-if="pairing" ref="result" class="pairing-result">
+        <h3>QR code pour {{ pairing.name }}</h3>
+        <img v-if="qrImage" :src="qrImage" width="180" height="180" alt="QR code d’association FleetEnergy" />
+        <p>Scannez le QR ou saisissez le code dans l’application avant {{ pairing.expiry }}. Le code s’utilise une seule fois.</p>
+        <div class="field">
+          <label for="pairing-code">Code d’association</label>
+          <input id="pairing-code" :value="pairing.code" readonly @focus="$event.target.select()" />
         </div>
-        <button type="button" class="secondary" :disabled="busy" @click="revoke(access)">Révoquer</button>
-      </li>
-    </ul>
+      </div>
+    </section>
+
+    <section class="pairing-card" aria-labelledby="associations-title">
+      <h2 id="associations-title">Associations QR</h2>
+      <p v-if="listError" class="error" role="alert">{{ listError }}</p>
+      <p v-else-if="!accesses.length">{{ loading ? "Chargement des associations…" : "Aucune association QR en cours." }}</p>
+      <ul v-else class="access-list">
+        <li v-for="access in accesses" :key="access.id">
+          <div>
+            <strong>{{ access.name }}</strong>
+            <div class="access-details">{{ [roles[access.role] || access.role, access.phone, access.licenseNo].filter(Boolean).join(" · ") }}</div>
+            <small>{{ access.devices.length ? "Appareil associé" : hasPendingQr(access) ? "QR en attente" : "QR expiré ou inutilisable" }}</small>
+          </div>
+          <button type="button" class="secondary" :disabled="busy" @click="revoke(access)">Révoquer</button>
+        </li>
+      </ul>
+    </section>
   </section>
 </template>
 
 <script setup>
-import { nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import QRCode from "qrcode";
 import api from "../services/api";
 
-const phone = ref("");
-const licenseNo = ref("");
-const password = ref("");
 const roles = {
   DRIVER: "Chauffeur",
   STATION_MANAGER: "Gestionnaire de station",
-  FLEET_MANAGER: "Superviseur de flotte",
-  SUPER_ADMIN: "Super-administrateur",
+  FLEET_MANAGER: "Gestionnaire de flotte",
+  SUPER_ADMIN: "Super administrateur",
 };
-const pairableRoles = Object.fromEntries(Object.entries(roles).filter(([role]) => role !== "DRIVER"));
-const name = ref("");
-const role = ref("FLEET_MANAGER");
-const stationId = ref("");
-const stations = ref([]);
+
+const users = ref([]);
 const accesses = ref([]);
+const userId = ref("");
+const password = ref("");
+const pairing = ref(null);
+const qrImage = ref("");
+const result = ref(null);
+const loading = ref(true);
+const busy = ref(false);
+const message = ref("");
+const messageIsError = ref(false);
 const listError = ref("");
+const usersError = ref("");
+
+const selectedUser = computed(() => users.value.find((user) => user.id === userId.value));
+const canGenerateForSelectedUser = computed(() => {
+  const user = selectedUser.value;
+  if (!user) return false;
+  if (user.mobileRole === "DRIVER") return Boolean(user.licenseNo);
+  return Boolean(user.phone && (user.mobileRole !== "STATION_MANAGER" ||
+    user.assignedStationId || user.assignedStationIds?.length));
+});
+
+function mobileRole(user) {
+  const assigned = [user.role, ...(user.roles || [])];
+  return assigned.find((role) => role !== "DRIVER" && Object.hasOwn(roles, role)) ||
+    (assigned.includes("DRIVER") ? "DRIVER" : null);
+}
+
+function userOptionLabel(user) {
+  return [user.name, roles[user.mobileRole], user.phone, user.licenseNo, user.email].filter(Boolean).join(" · ");
+}
+
+async function loadUsers() {
+  try {
+    const { data } = await api.get("/users");
+    users.value = data
+      .map((user) => ({ ...user, mobileRole: mobileRole(user) }))
+      .filter((user) => user.isActive && user.mobileRole)
+      .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    usersError.value = "";
+  } catch (error) {
+    usersError.value = error.response?.data?.message || "Impossible de charger les utilisateurs.";
+  }
+}
 
 async function loadAccesses() {
   try {
-    accesses.value = (await api.get("/mobile/access/devices")).data;
+    const { data } = await api.get("/mobile/access/devices");
+    accesses.value = data.filter((access) => !access.userId || access.devices.length || hasPendingQr(access));
     listError.value = "";
   } catch {
-    listError.value = "Impossible de charger les accès mobiles.";
+    listError.value = "Impossible de charger les associations mobiles.";
   }
+}
+
+function hasPendingQr(access) {
+  return access.pairingExpiresAt && new Date(access.pairingExpiresAt) > new Date();
 }
 
 onMounted(async () => {
-  const [stationResponse] = await Promise.allSettled([
-    api.get("/stations"), loadAccesses(),
-  ]);
-  if (stationResponse.status === "fulfilled") stations.value = stationResponse.value.data;
-  if (stationResponse.status === "rejected") {
-    message.value = "Impossible de charger les stations.";
-  }
+  await Promise.all([loadUsers(), loadAccesses()]);
+  loading.value = false;
 });
-const qrCanvas = ref(null);
-const qrReady = ref(false);
-const result = ref(null);
-const code = ref("");
-const pairedIdentifier = ref("");
-const expiry = ref("");
-const busy = ref(false);
-const showForm = ref(false);
-const message = ref("");
 
-function toggleForm() {
-  showForm.value = !showForm.value;
-  if (!showForm.value) password.value = "";
+function clearCode() {
+  pairing.value = null;
+  qrImage.value = "";
+  password.value = "";
+  message.value = "";
 }
 
 async function createCode() {
-  if (busy.value) return;
-  const digits = phone.value.replace(/[\s().-]/g, "").replace(/^00/, "+");
-  const number = /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
+  if (busy.value || !canGenerateForSelectedUser.value) return;
+  const user = selectedUser.value;
+  const mobilePassword = password.value;
+  clearCode();
   busy.value = true;
-  qrReady.value = false;
-  code.value = "";
-  message.value = "";
+  messageIsError.value = false;
   try {
-    const { data } = await api.post("/mobile/access/pairing", {
-      phone: number || undefined, licenseNo: licenseNo.value || undefined, password: password.value, name: name.value, role: role.value,
-      assignedStationId: role.value === "STATION_MANAGER" ? stationId.value : undefined,
-    });
-    if (!/^[a-f0-9]{64}$/.test(data?.code || "")) throw new Error("Missing pairing code");
-    code.value = data.code;
-    pairedIdentifier.value = [data.phone || number, data.licenseNo || licenseNo.value].filter(Boolean).join(" ou ");
-    expiry.value = new Date(data.expiresAt).toLocaleTimeString("fr-FR");
-    password.value = "";
-    await nextTick();
+    const { data } = await api.put("/users/" + user.id, { pairMobile: true, mobilePassword });
+    const issued = data.mobilePairing;
+    if (!/^[a-f0-9]{64}$/.test(issued?.code || "")) throw new Error("Code d’association manquant");
+    pairing.value = { ...issued, userId: user.id, name: user.name, expiry: new Date(issued.expiresAt).toLocaleTimeString("fr-FR") };
     try {
-      await QRCode.toCanvas(qrCanvas.value, "FLEET_PAIR:" + data.code, { width: 180 });
-      qrReady.value = true;
+      qrImage.value = await QRCode.toDataURL("FLEET_PAIR:" + issued.code, { width: 180 });
     } catch {
-      message.value = "L’image du QR code n’a pas pu s’afficher. Le code à copier reste utilisable.";
+      message.value = "Utilisez le code ci-dessous pour terminer l’association.";
     }
+    await nextTick();
     result.value?.scrollIntoView({ block: "nearest" });
     await loadAccesses();
   } catch (error) {
-    message.value = error.response?.status === 401
-      ? "Ta session web a expiré. Reconnecte-toi à FleetEnergy web et réessaie."
-      : error.response?.data?.message || "Impossible de créer le code d’association.";
+    messageIsError.value = true;
+    message.value = error.response?.data?.message || "Impossible de générer le code d’association.";
   } finally {
     busy.value = false;
   }
 }
 
 async function revoke(access) {
-  if (!window.confirm(`Révoquer l’accès mobile de ${access.name} ?`)) return;
+  if (busy.value || !window.confirm(`Révoquer l’association QR de ${access.name} ?`)) return;
   busy.value = true;
+  messageIsError.value = false;
   try {
     await api.delete("/mobile/access/devices/" + access.id);
+    if (pairing.value?.userId === access.userId) clearCode();
     await loadAccesses();
-    qrReady.value = false;
-    code.value = "";
-    message.value = "L’accès mobile a été révoqué.";
-  } catch {
-    message.value = "Impossible de révoquer les appareils.";
+    message.value = "Association QR révoquée.";
+  } catch (error) {
+    messageIsError.value = true;
+    message.value = error.response?.data?.message || "Impossible de révoquer cette association.";
   } finally {
     busy.value = false;
   }
@@ -166,13 +191,25 @@ async function revoke(access) {
 </script>
 
 <style scoped>
-.mobile-pairing { max-width: 42rem; margin: 16px auto; padding: 16px; background: white; border: 1px solid #dbeafe; border-radius: 12px; }
-h1 { margin: 0 0 12px; font-size: 1.35rem; }
-label { display: grid; max-width: 360px; gap: 4px; margin-bottom: 10px; }
-input, select { box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
-button { margin: 0 8px 8px 0; padding: 8px 12px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: white; }
-.secondary { color: #1d4ed8; background: white; }
-.access-list { list-style: none; padding: 0; }
-.access-list li { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #dbeafe; }
-.access-list button { margin: 0; }
+.mobile-pairing { max-width: 760px; margin: 16px auto; display: grid; gap: 16px; color: #1e293b; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.1rem; }
+h3 { font-size: 1rem; }
+.pairing-card { display: grid; gap: 14px; padding: 20px; background: white; border: 1px solid #dbeafe; border-radius: 12px; }
+form, .pairing-result { display: grid; gap: 14px; }
+form > button { justify-self: start; }
+.pairing-result { padding: 14px; border-radius: 8px; background: #eff6ff; }
+.field { display: grid; gap: 5px; }
+.field label { font-weight: 700; }
+.field input, .field select { width: 100%; min-height: 42px; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.field small, .access-details, .access-list small { color: #475569; }
+button { padding: 8px 12px; border: 1px solid #1d4ed8; border-radius: 6px; background: #1d4ed8; color: white; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.secondary { color: #b91c1c; border-color: #fecaca; background: white; }
+.error, .notice { padding: 8px 10px; border-radius: 6px; }
+.error { color: #991b1b; background: #fef2f2; }
+.notice { color: #065f46; background: #ecfdf5; }
+.access-list { list-style: none; margin: 0; padding: 0; }
+.access-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid #dbeafe; }
 </style>
