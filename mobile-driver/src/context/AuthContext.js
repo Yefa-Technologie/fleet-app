@@ -10,6 +10,11 @@ import { clearBiometricCredential, clearLocalLock, enableLocalLock, getDeviceCre
 const CONNECTION_KEY = "@driver_connection";
 const DEFAULT_CONNECTION = { server: DEFAULT_SERVER, accounts: {}, session: null };
 const AUTO_REFRESH_INTERVAL_MS = 30 * 1000;
+const accountDeviceKey = (id, webLogin) => (webLogin ? "web-account:" : "account:") + id;
+async function readAccountDevice(apiUrl, id, webLogin) {
+  return await getDeviceCredential(apiUrl, accountDeviceKey(id, webLogin)) ||
+    (webLogin ? await getDeviceCredential(apiUrl, accountDeviceKey(id, false)) : null);
+}
 
 const AuthContext = createContext(null);
 
@@ -140,7 +145,10 @@ export const AuthProvider = ({ children }) => {
       throw new Error("Accès mobile invalide.");
     }
     const apiUrl = getServerApiUrl(origin.server);
-    if (deviceSecret) await setDeviceCredential(apiUrl, "account:" + nextUser.id, deviceSecret);
+    const previous = origin.accounts?.[apiUrl];
+    const sameAccount = previous?.id === nextUser.id;
+    const webLogin = response.data.webLogin ?? (sameAccount && Boolean(previous.webLogin));
+    if (deviceSecret) await setDeviceCredential(apiUrl, accountDeviceKey(nextUser.id, webLogin), deviceSecret);
     const saved = await updateConnection(current => current === origin
       ? {
           ...current,
@@ -148,8 +156,8 @@ export const AuthProvider = ({ children }) => {
             ...current.accounts,
             [apiUrl]: {
               id: nextUser.id, name: nextUser.name, profile: normalizeMobileUser(nextUser),
-              webLogin: response.data.webLogin ?? (current.accounts?.[apiUrl]?.id === nextUser.id && current.accounts[apiUrl].webLogin),
-              biometric: !response.data.deviceSecret && current.accounts?.[apiUrl]?.id === nextUser.id && Boolean(current.accounts[apiUrl].biometric),
+              webLogin,
+              biometric: !response.data.deviceSecret && sameAccount && Boolean(previous.webLogin) === webLogin && Boolean(previous.biometric),
             },
           },
           session: { apiUrl, key: randomUUID(), token: nextToken, user: normalizeMobileUser(nextUser) },
@@ -170,9 +178,15 @@ export const AuthProvider = ({ children }) => {
     const phone = number == null ? known?.profile?.phone : /^0\d{9}$/.test(digits) ? "+225" + digits : digits;
     const licenseNo = number?.trim().toUpperCase();
     const identifier = pairingCode ? {} : number == null ? { accountId: known?.id } : useLicense ? { licenseNo } : { phone };
-    const deviceKey = number == null ? "account:" + known?.id : useLicense ? "license:" + licenseNo : phone;
-    const credential = pairingCode || await getDeviceCredential(apiUrl, deviceKey);
-    const webLogin = !pairingCode && !useLicense && phone && (number == null ? known?.webLogin : !credential);
+    const knownLogin = number == null;
+    const legacyCredential = !pairingCode && !knownLogin
+      ? await getDeviceCredential(apiUrl, useLicense ? "license:" + licenseNo : phone)
+      : null;
+    const webLogin = !pairingCode && !useLicense && phone && (knownLogin ? known?.webLogin : !legacyCredential);
+    let credential = pairingCode || legacyCredential;
+    if (!pairingCode && (knownLogin || (webLogin && known?.profile?.phone === phone))) {
+      credential = await readAccountDevice(apiUrl, known?.id, webLogin);
+    }
     if (!credential && !webLogin) throw new Error("Le code d’association est requis pour un compte chauffeur.");
     if (connectionRef.current !== origin) throw new Error("Le serveur a changé. Reconnectez-vous.");
     let response;
@@ -243,7 +257,7 @@ export const AuthProvider = ({ children }) => {
     if (!active || !connectionRef.current.accounts?.[active.apiUrl]) {
       throw new Error("Reconnectez-vous par mot de passe pour activer l’empreinte.");
     }
-    const deviceCredential = await getDeviceCredential(active.apiUrl, "account:" + active.user.id);
+    const deviceCredential = await readAccountDevice(active.apiUrl, active.user.id, connectionRef.current.accounts[active.apiUrl].webLogin);
     if (!deviceCredential) throw new Error("Reconnectez-vous par mot de passe pour activer l’empreinte.");
     const credential = await newBiometricCredential();
     await saveBiometricCredential(active.apiUrl, active.user.id, credential);
@@ -262,7 +276,7 @@ export const AuthProvider = ({ children }) => {
     if (!active) return;
     const account = connectionRef.current.accounts?.[active.apiUrl];
     if (!account?.biometric) return;
-    const deviceCredential = await getDeviceCredential(active.apiUrl, "account:" + active.user.id);
+    const deviceCredential = await readAccountDevice(active.apiUrl, active.user.id, account.webLogin);
     if (!deviceCredential) throw new Error("Reconnectez-vous par mot de passe pour modifier l’empreinte.");
     await authApi.setBiometric(null, active.token, deviceCredential);
     await setBiometricAvailability(active.apiUrl, active.user.id, false);

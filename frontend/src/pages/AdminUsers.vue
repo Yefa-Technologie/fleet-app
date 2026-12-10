@@ -148,13 +148,14 @@
         {{ success }}
       </div>
 
-      <section v-if="formMobileRole === 'DRIVER'" class="user-form-section field mobile-association-field" aria-labelledby="user-mobile">
+      <section v-if="formMobileRole && (formMobileRole === 'DRIVER' || authStore.user?.role === 'SUPER_ADMIN')"
+        class="user-form-section field mobile-association-field" aria-labelledby="user-mobile">
         <h3 id="user-mobile">Accès mobile</h3>
-        <label><input v-model="form.pairMobile" type="checkbox" :disabled="!form.isActive" /> Associer un appareil mobile</label>
+        <label><input v-model="form.pairMobile" type="checkbox" :disabled="!form.isActive" /> Associer un appareil par QR</label>
         <template v-if="form.pairMobile && form.isActive">
           <label>Mot de passe mobile</label>
           <input v-model="form.mobilePassword" type="password" autocomplete="new-password" placeholder="4 lettres ou chiffres minimum" />
-          <small>La génération d’un nouveau QR déconnecte l’appareil déjà associé.</small>
+          <small>Un nouveau QR déconnecte les appareils précédemment associés par QR.</small>
         </template>
       </section>
 
@@ -551,7 +552,11 @@ const saveUser = async () => {
   if (!form.name || (!driverOnly.value && !form.email) || (!editingId.value && form.email && !form.password)) {
     error.value = "Le nom est requis. Un compte web nécessite un e-mail et un mot de passe à la création."; return;
   }
-  const pairMobile = Boolean(formMobileRole.value === "DRIVER" && form.pairMobile && form.isActive);
+  const pairMobile = Boolean(formMobileRole.value && form.pairMobile && form.isActive &&
+    (formMobileRole.value === "DRIVER" || authStore.user?.role === "SUPER_ADMIN"));
+  if (pairMobile && formMobileRole.value !== "DRIVER" && !form.phone) {
+    error.value = "Indiquez le numéro de téléphone pour l’association mobile."; return;
+  }
   if (pairMobile && !/^[A-Za-z0-9]{4,64}$/.test(form.mobilePassword)) {
     error.value = "Le mot de passe mobile doit contenir de 4 à 64 lettres ou chiffres."; return;
   }

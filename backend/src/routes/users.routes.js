@@ -64,7 +64,11 @@ async function syncUserMobileAccess(tx, user, { previousLicense, pairMobile, pas
   };
   if (existing) {
     await tx.mobileAccess.update({ where: { id: existing.id }, data: fields });
-    if (passwordHash || !user.isActive) await tx.mobileDevice.deleteMany({ where: { accessId: existing.id } });
+    if (!user.isActive || existing.role !== mobileRole) {
+      await tx.mobileDevice.deleteMany({ where: { accessId: existing.id } });
+    } else if (passwordHash) {
+      await tx.mobileDevice.deleteMany({ where: { accessId: existing.id, webPasswordVersion: null } });
+    }
   } else {
     await tx.mobileAccess.create({ data: fields });
   }

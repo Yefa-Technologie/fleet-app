@@ -180,7 +180,7 @@ const LoginScreen = ({ navigation }) => {
               <TouchableOpacity style={styles.pairButton} disabled={loading} onPress={() => {
                 setAssociateAnother(!associateAnother); setNumber(""); setPassword(""); setPairingCode(""); setEnterCode(false); setError("");
               }}>
-                <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Utiliser un autre compte"}</Text>
+                <Text style={styles.pairLabel}>{associateAnother ? "Revenir au compte mémorisé" : "Changer de compte ou de mode de connexion"}</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={styles.pairButton} onPress={() => navigation.navigate("GuideMobile")} accessibilityRole="button">

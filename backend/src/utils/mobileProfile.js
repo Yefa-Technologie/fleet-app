@@ -4,8 +4,9 @@ import { asStationPermissions, extractAssignedStationIds } from "./userScope.js"
 
 export const mobileRoles = ["SUPER_ADMIN", "FLEET_MANAGER", "STATION_MANAGER", "DRIVER"];
 export const staffMobileRoles = ["SUPER_ADMIN", "FLEET_MANAGER", "STATION_MANAGER"];
-export const mobileRoleForUser = (user) => [user.role, ...(user.roles || [])].find((role) => mobileRoles.includes(role));
 export const staffMobileRole = (user) => [user.role, ...(user.roles || [])].find((role) => staffMobileRoles.includes(role));
+export const mobileRoleForUser = (user) => staffMobileRole(user) ||
+  [user.role, ...(user.roles || [])].find((role) => role === "DRIVER");
 export const webPasswordVersion = (passwordHash) => createHash("sha256").update(passwordHash).digest("hex");
 
 export function mobileProfile(access) {
